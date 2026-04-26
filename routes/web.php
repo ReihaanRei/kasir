@@ -1,0 +1,39 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\UserController;
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\KasirController;
+
+// Route::get('/', function () {
+//     return view('welcome');
+// });
+
+// Route::get('/login', function () {
+//     return view('login');
+// });
+
+Route::get('/', [UserController::class, 'loginForm']);
+Route::get('/login', [UserController::class, 'loginForm']);
+Route::post('/login', [UserController::class, 'login']);
+Route::post('/logout', [UserController::class, 'logout']);
+
+// ================== ADMIN ==================
+Route::get('/admin', [AdminController::class, 'dashboard']);
+
+Route::get('/adminKelolaBarang', [AdminController::class, 'barang']);
+Route::get('/adminKelolaCabang', [AdminController::class, 'cabang']);
+Route::get('/adminKelolaPengguna', [AdminController::class, 'pengguna']);
+Route::get('/adminKelolaStok', [AdminController::class, 'stok']);
+Route::get('/adminLaporanPenjualan', [AdminController::class, 'laporan']);
+
+Route::post('/adminKelolaPengguna/store', [AdminController::class, 'storeUser']);
+Route::post('/adminKelolaPengguna/update', [AdminController::class, 'updateUser']);
+Route::post('/adminKelolaPengguna/delete/{id}', [AdminController::class, 'deleteUser']);
+
+Route::post('/adminKelolaCabang/store', [AdminController::class, 'storeCabang']);
+Route::post('/adminKelolaCabang/update', [AdminController::class, 'updateCabang']);
+Route::post('/adminKelolaCabang/delete/{id}', [AdminController::class, 'deleteCabang']);
+
+// ================== KASIR ==================
+Route::get('/kasir/transaksi', [KasirController::class, 'transaksi']);

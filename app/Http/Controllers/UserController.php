@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
+
+class UserController extends Controller
+{
+    // tampilkan halaman login
+    public function loginForm()
+    {
+        return view('login');
+    }
+
+    // proses login
+    public function login(Request $request)
+    {
+        // validasi sederhana
+        $request->validate([
+            'username' => 'required',
+            'password' => 'required',
+        ]);
+
+        // cari user
+        $user = User::with('cabang')->where('username', $request->username)->first();
+
+        if ($user && Hash::check($request->password, $user->password)) {
+            session([
+                'user_id' => $user->id,
+                'name' => $user->name,
+                'role' => $user->role,
+                'cabang_id' => $user->cabang_id,
+                'cabang_nama' => $user->cabang->nama ?? '-',
+            ]);
+
+            if ($user->role === 'admin') {
+                return redirect('/admin');
+            } else {
+                return redirect('/kasir/transaksi');
+            }
+        }
+
+        // kalau gagal
+        return back()->with('error', 'Username atau password salah');
+    }
+
+    // logout
+    public function logout()
+    {
+        session()->flush();
+        return redirect('/');
+    }
+}
