@@ -5,6 +5,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Ini Jajans · Login | Homemade Dimsum & Made with Love</title>
     <!-- Google Fonts + Font Awesome -->
     <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700;800&display=swap"
@@ -18,6 +19,12 @@
             backdrop-filter: blur(8px);
             border-radius: 2rem;
             box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .glass-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 25px 40px -12px rgba(0, 0, 0, 0.15);
         }
 
         .btn-hover {
@@ -54,6 +61,148 @@
         .delay-2 {
             animation-delay: 2s;
         }
+
+        /* Animasi input focus */
+        .input-group {
+            transition: all 0.2s ease;
+        }
+
+        .input-group:focus-within {
+            transform: translateY(-2px);
+        }
+
+        /* Loading spinner */
+        .btn-loading {
+            opacity: 0.8;
+            cursor: not-allowed;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-loading .btn-text {
+            display: none;
+        }
+
+        .btn-loading .spinner {
+            display: inline-block;
+        }
+
+        .spinner {
+            display: none;
+            width: 20px;
+            height: 20px;
+            border: 2px solid white;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* Ripple loading untuk global */
+        .global-loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            visibility: hidden;
+            opacity: 0;
+            transition: visibility 0.2s, opacity 0.2s;
+        }
+
+        .global-loading-overlay.show {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        .loading-ripple {
+            position: relative;
+            width: 60px;
+            height: 60px;
+            background: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2);
+        }
+
+        .loading-ripple::before,
+        .loading-ripple::after {
+            content: '';
+            position: absolute;
+            border: 3px solid #E63946;
+            border-radius: 50%;
+            animation: ripple 1.8s ease-out infinite;
+        }
+
+        .loading-ripple::after {
+            animation-delay: -0.9s;
+        }
+
+        .loading-ripple i {
+            font-size: 24px;
+            color: #E63946;
+            animation: pulse-icon 1s ease-in-out infinite;
+        }
+
+        @keyframes ripple {
+            0% {
+                width: 0;
+                height: 0;
+                opacity: 0.6;
+            }
+
+            100% {
+                width: 80px;
+                height: 80px;
+                opacity: 0;
+            }
+        }
+
+        @keyframes pulse-icon {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.1);
+            }
+        }
+
+        /* Toast error */
+        .toast-error {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #dc2626;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 9999px;
+            font-size: 14px;
+            z-index: 1000;
+            transform: translateX(120%);
+            transition: transform 0.3s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .toast-error.show {
+            transform: translateX(0);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .glass-card:hover {
+                transform: none;
+            }
+        }
     </style>
 </head>
 
@@ -77,36 +226,43 @@
         <div class="absolute bottom-24 right-8 w-12 h-12 bg-[#A8E6A3] rounded-full opacity-70"></div>
     </div>
 
+    <!-- Global Loading Overlay -->
+    <div id="globalLoading" class="global-loading-overlay">
+        <div class="loading-ripple">
+            <i class="fas fa-spinner"></i>
+        </div>
+    </div>
+
+    <!-- Toast Error -->
+    <div id="toastError" class="toast-error">
+        <i class="fas fa-exclamation-circle mr-2"></i>
+        <span id="toastMessage"></span>
+    </div>
+
     <!-- Container utama -->
     <div
-        class="relative z-10 w-full max-w-6xl mx-auto px-4 py-8 flex flex-col lg:flex-row items-center justify-between gap-10">
+        class="relative z-10 w-full max-w-6xl mx-auto px-4 py-8 flex flex-col lg:flex-row items-center justify-between gap-10 min-h-screen lg:min-h-0">
 
         <!-- Bagian Kiri: Branding -->
         <div class="w-full lg:w-1/2 text-center lg:text-left flex flex-col items-center lg:items-start space-y-6">
-
             <div class="relative inline-block group">
                 <div
                     class="w-64 h-64 md:w-72 md:h-72 rounded-full border-4 border-dashed border-[#E63946]/30 bg-[#FFF9EF] shadow-xl flex items-center justify-center transition-all duration-300 group-hover:scale-105">
-
                     <div
-                        class="w-56 h-56 md:w-64 md:h-64 rounded-full bg-[#FEF3E2] shadow-inner flex flex-col items-center justify-center relative">
-
-                        {{-- LOGO BESAR --}}
-                        <div class="flex items-center justify-center mb-2">
+                        class="w-56 h-56 md:w-64 md:h-64 rounded-full overflow-hidden shadow-inner">
+                        @if (file_exists(public_path('images/logo.png')))
                             <img src="{{ asset('images/logo.png') }}" alt="Logo ini jajans"
-                                class="w-40 md:w-48 object-contain drop-shadow-xl transition-transform duration-300 group-hover:scale-110">
-                        </div>
-
-                        {{-- TAGLINE --}}
-                        <p
-                            class="text-xs md:text-sm text-gray-600 mt-2 font-semibold bg-white/60 px-3 py-1 rounded-full">
-                            homemade dimsum & made with love ❤️
-                        </p>
-
+                                class="w-full h-full object-cover">
+                        @else
+                            <div class="w-full h-full flex items-center justify-center bg-[#FEF3E2]">
+                                <i class="fas fa-chef-hat text-7xl text-[#E63946]"></i>
+                            </div>
+                        @endif
                     </div>
                 </div>
-
-                {{-- BADGE HALAL --}}
+                <p class="text-xs md:text-sm text-gray-600 mt-2 font-semibold bg-white/60 px-3 py-1 rounded-full">
+                    homemade dimsum & made with love ❤️
+                </p>
                 <div class="absolute -top-2 -right-2 bg-white rounded-full p-1 shadow-md">
                     <span
                         class="flex items-center gap-1 bg-green-100 text-green-700 text-xs font-bold px-2 py-1 rounded-full">
@@ -115,7 +271,6 @@
                 </div>
             </div>
 
-            {{-- TEXT --}}
             <div class="max-w-md">
                 <h2 class="text-2xl md:text-3xl font-bold text-gray-800">
                     Dimsum Premium <span class="text-[#E63946]">Homemade</span> with ❤️
@@ -125,83 +280,65 @@
                 </p>
             </div>
 
-            {{-- SOSIAL --}}
-            <div class="flex flex-wrap gap-4 mt-2">
-                <a href="#"
-                    class="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-5 rounded-full transition-all shadow-md hover:shadow-lg">
-                    <i class="fab fa-whatsapp text-xl"></i> WhatsApp
-                </a>
-                <a href="#"
-                    class="flex items-center gap-2 bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-bold py-2 px-5 rounded-full transition-all shadow-md hover:shadow-lg">
-                    <i class="fab fa-instagram text-xl"></i> @inijajans
-                </a>
+            <div class="text-xs text-gray-400 mt-4 flex gap-4">
+                <span><i class="fas fa-check-circle text-green-500"></i> 100% Halal</span>
+                <span><i class="fas fa-shipping-fast text-blue-500"></i> Ready Stock</span>
+                <span><i class="fas fa-credit-card text-purple-500"></i> Pembayaran Mudah</span>
             </div>
-
-            {{-- RATING --}}
-            <div
-                class="flex items-center gap-2 text-sm text-gray-500 bg-white/60 backdrop-blur-sm p-3 rounded-2xl mt-4">
-                <i class="fas fa-star text-yellow-400"></i>
-                <i class="fas fa-star text-yellow-400"></i>
-                <i class="fas fa-star text-yellow-400"></i>
-                <i class="fas fa-star text-yellow-400"></i>
-                <i class="fas fa-star text-yellow-400"></i>
-                <span class="ml-2">4.9 · 500+ ulasan</span>
-            </div>
-
         </div>
 
         <!-- Bagian Kanan: Form Login -->
         <div class="w-full lg:w-1/2 glass-card p-6 md:p-8 border border-white/40">
             <div class="text-center mb-6">
-                <i class="fas fa-user-circle text-5xl text-[#E63946] opacity-80"></i>
-                <h3 class="text-2xl font-bold text-gray-800 mt-2">Masuk ke Akunmu</h3>
-                <p class="text-gray-500 text-sm">Gen Z bisnis kekinian, yuk login!</p>
+                <div class="w-16 h-16 bg-[#E63946]/10 rounded-full flex items-center justify-center mx-auto mb-3">
+                    <i class="fas fa-user-circle text-4xl text-[#E63946]"></i>
+                </div>
+                <h3 class="text-2xl font-bold text-gray-800 mt-2">Selamat Datang!</h3>
+                <p class="text-gray-500 text-sm">Masuk untuk memulai transaksi</p>
             </div>
 
-            <form method="POST" action="/login" class="space-y-5">
+            <form id="loginForm" method="POST" action="/login" class="space-y-5">
                 @csrf
 
-                <div>
-                    <label class="block text-gray-700 font-semibold mb-1">
-                        <i class="fas fa-envelope mr-2 text-[#E63946]"></i> Username
+                <div class="input-group">
+                    <label class="block text-gray-700 font-semibold mb-2">
+                        <i class="fas fa-user mr-2 text-[#E63946]"></i> Username
                     </label>
-                    <input type="text" name="username" required
-                        class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/30">
+                    <input type="text" name="username" id="username" required
+                        class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/30 outline-none transition-all bg-white/80"
+                        placeholder="Masukkan username">
                 </div>
 
-                <div>
-                    <label class="block text-gray-700 font-semibold mb-1">
+                <div class="input-group">
+                    <label class="block text-gray-700 font-semibold mb-2">
                         <i class="fas fa-lock mr-2 text-[#E63946]"></i> Password
                     </label>
-                    <input type="password" name="password" required
-                        class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/30">
+                    <div class="relative">
+                        <input type="password" name="password" id="password" required
+                            class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/30 outline-none transition-all bg-white/80 pr-12"
+                            placeholder="Masukkan password">
+                        <button type="button" id="togglePassword"
+                            class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
                 </div>
 
-                @error('username')
-                    <p class="text-red-500 text-sm">{{ $message }}</p>
-                @enderror
+                @if ($errors->any())
+                    <div class="bg-red-50 text-red-600 p-3 rounded-lg text-sm flex items-center gap-2">
+                        <i class="fas fa-exclamation-triangle"></i>
+                        <span>{{ $errors->first() }}</span>
+                    </div>
+                @endif
 
-                <button type="submit"
-                    class="btn-hover w-full bg-[#E63946] hover:bg-red-700 text-white font-bold py-3 rounded-xl">
-                    Login Sekarang
+                <button type="submit" id="submitBtn"
+                    class="btn-hover w-full bg-[#E63946] hover:bg-red-700 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-all">
+                    <span class="btn-text">Login Sekarang</span>
+                    <span class="spinner"></span>
                 </button>
             </form>
-
-            {{-- <div id="demoMessage"
-                class="mt-4 text-center text-sm text-gray-500 bg-yellow-50 p-2 rounded-lg hidden transition-all"></div> --}}
-
-            {{-- <div class="mt-6 text-center text-xs text-gray-400 border-t border-gray-200 pt-4">
-                <p>✨ Demo: gunakan <span class="font-mono bg-gray-100 px-1 rounded">admin@inijajans.com</span> / <span
-                        class="font-mono bg-gray-100 px-1 rounded">123</span> atau <span
-                        class="font-mono bg-gray-100 px-1 rounded">kasir</span> / <span
-                        class="font-mono bg-gray-100 px-1 rounded">123</span> ✨</p>
-                <p class="mt-1">Sistem Informasi Penjualan · Multi Cabang · Real-time</p>
-            </div> --}}
         </div>
     </div>
-    @if (session('error'))
-        <p style="color:red">{{ session('error') }}</p>
-    @endif
 
     <!-- Footer -->
     <div class="relative z-10 text-center text-gray-500 text-xs py-4 mt-8 border-t border-white/30 w-full">
@@ -209,48 +346,96 @@
             812-3456-7890 | <i class="fab fa-instagram text-pink-500"></i> @inijajans</p>
     </div>
 
-    {{-- <script>
-        const form = document.getElementById('loginForm');
-        const demoMsg = document.getElementById('demoMessage');
+    <script>
+        // =========================
+        // TOAST FUNCTION
+        // =========================
+        function showToast(message) {
+            const toast = document.getElementById('toastError');
+            const msgSpan = document.getElementById('toastMessage');
+            msgSpan.innerText = message;
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
 
-        form.addEventListener('submit', function(e) {
-            e.preventDefault();
-            const username = document.getElementById('username').value.trim();
-            const password = document.getElementById('password').value.trim();
+        // =========================
+        // LOADING UTILS
+        // =========================
+        function showGlobalLoading() {
+            const overlay = document.getElementById('globalLoading');
+            overlay.classList.add('show');
+        }
+        
+        function hideGlobalLoading() {
+            const overlay = document.getElementById('globalLoading');
+            overlay.classList.remove('show');
+        }
 
-            const validCreds = [{
-                    user: 'admin@inijajans.com',
-                    pass: '123',
-                    role: 'Admin'
-                },
-                {
-                    user: 'kasir',
-                    pass: '123',
-                    role: 'Kasir'
-                },
-                {
-                    user: 'owner',
-                    pass: '123',
-                    role: 'Owner'
+        // =========================
+        // TOGGLE PASSWORD
+        // =========================
+        const togglePassword = document.getElementById('togglePassword');
+        const passwordInput = document.getElementById('password');
+
+        if (togglePassword) {
+            togglePassword.addEventListener('click', function() {
+                const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+                passwordInput.setAttribute('type', type);
+                this.querySelector('i').classList.toggle('fa-eye');
+                this.querySelector('i').classList.toggle('fa-eye-slash');
+            });
+        }
+
+        // =========================
+        // FORM SUBMIT WITH LOADING
+        // =========================
+        const loginForm = document.getElementById('loginForm');
+        const submitBtn = document.getElementById('submitBtn');
+
+        if (loginForm) {
+            loginForm.addEventListener('submit', function(e) {
+                const username = document.getElementById('username').value.trim();
+                const password = document.getElementById('password').value.trim();
+
+                if (!username || !password) {
+                    e.preventDefault();
+                    showToast('Username dan password harus diisi!');
+                    return;
                 }
-            ];
 
-            const match = validCreds.find(cred => cred.user === username && cred.pass === password);
+                // Show loading state on button
+                submitBtn.classList.add('btn-loading');
+                submitBtn.disabled = true;
+                
+                // Show global ripple loading
+                showGlobalLoading();
+            });
+        }
 
-            if (match) {
-                demoMsg.className = "mt-4 text-center text-sm bg-green-100 text-green-700 p-2 rounded-lg";
-                demoMsg.innerHTML =
-                    `<i class="fas fa-check-circle"></i> Login berhasil! Selamat datang, ${match.role}. (Demo - akan diarahkan ke dashboard)`;
+        // =========================
+        // HILANGKAN ERROR SESSION SETELAH 3 DETIK
+        // =========================
+        @if ($errors->any())
+            setTimeout(() => {
+                const errorDiv = document.querySelector('.bg-red-50');
+                if (errorDiv) errorDiv.style.opacity = '0';
                 setTimeout(() => {
-                    alert(`✨ Halo ${match.role}! ✨\nSelamat datang di sistem Ini Jajans.`);
-                }, 800);
-            } else {
-                demoMsg.className = "mt-4 text-center text-sm bg-red-100 text-red-600 p-2 rounded-lg";
-                demoMsg.innerHTML =
-                    `<i class="fas fa-exclamation-triangle"></i> Username atau password salah. Coba lagi ya!`;
-            }
+                    if (errorDiv) errorDiv.remove();
+                }, 300);
+            }, 3000);
+        @endif
+
+        // =========================
+        // SEMBUNYIKAN LOADING JIKA ADA REDIRECT GAGAL
+        // =========================
+        window.addEventListener('pageshow', function() {
+            hideGlobalLoading();
+            submitBtn.classList.remove('btn-loading');
+            submitBtn.disabled = false;
         });
-    </script> --}}
+    </script>
 </body>
 
 </html>

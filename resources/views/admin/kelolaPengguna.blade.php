@@ -1,4 +1,4 @@
-{{-- resources/views/kelolaPengguna.blade.php --}}
+{{-- resources/views/admin/kelolaPengguna.blade.php --}}
 @extends('layouts.app')
 
 @section('title', 'Kelola Pengguna · Ini Jajans')
@@ -10,7 +10,7 @@
             <p class="text-gray-500">Tambah, edit, atau hapus akun kasir & admin</p>
         </div>
         <button id="btnTambahPengguna"
-            class="bg-[#E63946] hover:bg-red-700 text-white font-bold py-2 px-5 rounded-full shadow-md flex items-center gap-2 transition-all btn-hover mt-3 md:mt-0">
+            class="bg-[#E63946] hover:bg-red-700 text-white font-bold py-2.5 px-6 rounded-full shadow-md flex items-center gap-2 transition-all btn-hover mt-3 md:mt-0">
             <i class="fas fa-user-plus"></i> Tambah Pengguna
         </button>
     </div>
@@ -18,67 +18,85 @@
     <!-- Statistik singkat -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div class="glass-card p-4 flex items-center gap-3">
-            <i class="fas fa-users text-3xl text-[#E63946]"></i>
+            <div class="w-12 h-12 rounded-full bg-[#E63946]/10 flex items-center justify-center">
+                <i class="fas fa-users text-2xl text-[#E63946]"></i>
+            </div>
             <div>
                 <p class="text-gray-500 text-sm">Total Pengguna</p>
-                <p class="text-2xl font-bold">{{ $users->count() }}</p>
+                <p class="text-2xl font-bold text-gray-800">{{ $totalUsers }}</p>
             </div>
         </div>
         <div class="glass-card p-4 flex items-center gap-3">
-            <i class="fas fa-user-tie text-3xl text-blue-500"></i>
+            <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
+                <i class="fas fa-user-tie text-2xl text-blue-600"></i>
+            </div>
             <div>
                 <p class="text-gray-500 text-sm">Admin</p>
-                <p class="text-2xl font-bold">
-                    {{ $users->where('role', 'admin')->count() }}
-                </p>
+                <p class="text-2xl font-bold text-gray-800">{{ $totalAdmin }}</p>
             </div>
         </div>
         <div class="glass-card p-4 flex items-center gap-3">
-            <i class="fas fa-user text-3xl text-green-500"></i>
+            <div class="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
+                <i class="fas fa-user text-2xl text-green-600"></i>
+            </div>
             <div>
                 <p class="text-gray-500 text-sm">Kasir</p>
-                <p class="text-2xl font-bold">
-                    {{ $users->where('role', 'kasir')->count() }}
-                </p>
+                <p class="text-2xl font-bold text-gray-800">{{ $totalKasir }}</p>
             </div>
         </div>
     </div>
 
+    <!-- Loading Overlay untuk Pencarian & Pagination -->
+    <div id="tableLoadingOverlay"
+        class="hidden fixed inset-0 bg-black/20 backdrop-blur-sm z-40 flex items-center justify-center">
+        <div class="bg-white rounded-2xl p-6 shadow-2xl flex flex-col items-center gap-3">
+            <div class="loading-spinner"></div>
+            <p class="text-gray-600 text-sm font-medium">Memuat data pengguna...</p>
+        </div>
+    </div>
+
     <!-- Filter & Pencarian -->
-    <form method="GET" action="/adminKelolaPengguna"
-        class="glass-card p-4 mb-6 flex flex-wrap gap-3 justify-between items-center">
+    <div class="glass-card p-4 mb-6">
+        <form method="GET" action="{{ url('/adminKelolaPengguna') }}"
+            class="flex flex-wrap gap-3 justify-between items-end" id="searchForm">
+            <div class="relative flex-1 max-w-md">
+                <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                <input type="text" name="search" value="{{ request('search') }}"
+                    placeholder="Cari nama atau username..."
+                    class="pl-10 pr-4 py-2.5 rounded-full border border-gray-300 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none w-full bg-white/80 transition-all">
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <select name="role"
+                    class="border border-gray-300 rounded-full px-4 py-2.5 bg-white/80 text-sm focus:border-[#E63946] focus:ring-1 focus:ring-[#E63946] outline-none">
+                    <option value="all">Semua Role</option>
+                    <option value="admin" {{ request('role') == 'admin' ? 'selected' : '' }}>Admin</option>
+                    <option value="kasir" {{ request('role') == 'kasir' ? 'selected' : '' }}>Kasir</option>
+                </select>
 
-        <div class="relative flex-1 max-w-md">
-            <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
-            <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari nama atau username..."
-                class="pl-10 pr-4 py-2 rounded-full border border-gray-300 w-full bg-white/80">
-        </div>
+                <select name="cabang"
+                    class="border border-gray-300 rounded-full px-4 py-2.5 bg-white/80 text-sm focus:border-[#E63946] focus:ring-1 focus:ring-[#E63946] outline-none">
+                    <option value="all">Semua Cabang</option>
+                    @foreach ($cabangs as $cab)
+                        <option value="{{ $cab->id }}" {{ request('cabang') == $cab->id ? 'selected' : '' }}>
+                            {{ $cab->nama }}
+                        </option>
+                    @endforeach
+                </select>
 
-        <div class="flex flex-wrap gap-2">
+                @if (request('search') || request('role') != 'all' || request('cabang') != 'all')
+                    <a href="{{ url('/adminKelolaPengguna') }}"
+                        class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2.5 rounded-full text-sm transition flex items-center gap-2">
+                        <i class="fas fa-times"></i> Reset
+                    </a>
+                @endif
 
-            {{-- FILTER ROLE --}}
-            <select name="role" class="border border-gray-300 rounded-full px-4 py-2 bg-white/60 text-sm">
-                <option value="all">Semua Role</option>
-                <option value="admin" {{ request('role') == 'admin' ? 'selected' : '' }}>Admin</option>
-                <option value="kasir" {{ request('role') == 'kasir' ? 'selected' : '' }}>Kasir</option>
-            </select>
-
-            {{-- FILTER CABANG --}}
-            <select name="cabang" class="border border-gray-300 rounded-full px-4 py-2 bg-white/60 text-sm">
-                <option value="all">Semua Cabang</option>
-
-                @foreach ($cabangs as $cab)
-                    <option value="{{ $cab->id }}" {{ request('cabang') == $cab->id ? 'selected' : '' }}>
-                        {{ $cab->nama }}
-                    </option>
-                @endforeach
-            </select>
-
-            <button type="submit" class="bg-[#E63946] text-white px-4 py-2 rounded-full text-sm">
-                Filter
-            </button>
-        </div>
-    </form>
+                <button type="submit"
+                    class="bg-[#E63946] hover:bg-red-700 text-white px-5 py-2.5 rounded-full text-sm transition flex items-center gap-2">
+                    <i class="fas fa-filter"></i> Filter
+                </button>
+            </div>
+        </form>
+    </div>
 
     <!-- Tabel Daftar Pengguna -->
     <div class="glass-card overflow-hidden">
@@ -91,226 +109,474 @@
                         <th class="py-3 px-4">Username</th>
                         <th class="py-3 px-4">Role</th>
                         <th class="py-3 px-4">Cabang</th>
-                        {{-- <th class="py-3 px-4">Status</th> --}}
                         <th class="py-3 px-4 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($users as $user)
-                        <tr class="border-b border-gray-100 hover:bg-white/40 transition">
+                        <tr class="border-b border-gray-100 hover:bg-white/40 transition group">
                             <td class="py-3 px-4 font-mono text-xs">#{{ $user->id }}</td>
-
-                            <td class="py-3 px-4 font-semibold">
-                                {{ $user->name }}
-                            </td>
-
                             <td class="py-3 px-4">
-                                {{ $user->username }}
+                                <div class="flex items-center gap-2">
+                                    <div class="w-8 h-8 rounded-full bg-[#E63946]/10 flex items-center justify-center">
+                                        <i class="fas fa-user text-xs text-[#E63946]"></i>
+                                    </div>
+                                    <div>
+                                        <div class="font-semibold text-gray-800">{{ $user->name }}</div>
+                                    </div>
+                                </div>
                             </td>
-
+                            <td class="py-3 px-4">
+                                <span class="text-gray-700">{{ $user->username }}</span>
+                            </td>
                             <td class="py-3 px-4">
                                 <span
-                                    class="px-2 py-1 rounded-full text-xs font-medium 
-        {{ $user->role == 'admin' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700' }}">
+                                    class="px-2 py-1 rounded-full text-xs font-semibold 
+                                    {{ $user->role == 'admin' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700' }}">
+                                    <i class="fas {{ $user->role == 'admin' ? 'fa-user-tie' : 'fa-user-check' }} mr-1"></i>
                                     {{ ucfirst($user->role) }}
                                 </span>
                             </td>
-
                             <td class="py-3 px-4">
-                                {{ $user->cabang->nama ?? '-' }}
-                            </td>
-
-                            {{-- <td class="py-3 px-4">
-                                <span class="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                                    Aktif
+                                <span class="text-sm text-gray-600">
+                                    <i class="fas fa-store text-[#E63946] mr-1"></i>
+                                    {{ $user->cabang->nama ?? '-' }}
                                 </span>
-                            </td> --}}
-
+                            <td>
                             <td class="py-3 px-4 text-center">
-                                <button class="text-blue-500 hover:text-blue-700 btnEdit" data-id="{{ $user->id }}"
-                                    data-name="{{ $user->name }}" data-username="{{ $user->username }}"
-                                    data-role="{{ $user->role }}">
-                                    <i class="fas fa-edit"></i>
-                                </button>
-                                <form method="POST" action="/adminKelolaPengguna/delete/{{ $user->id }}"
-                                    onsubmit="return confirm('Yakin ingin menghapus pengguna ini?')" class="inline">
-                                    @csrf
-                                    <button type="submit" class="text-red-500 hover:text-red-700">
-                                        <i class="fas fa-trash"></i>
+                                <div class="flex items-center justify-center gap-2">
+                                    <button
+                                        onclick='openModalEdit({{ $user->id }}, "{{ addslashes($user->name) }}", "{{ $user->username }}", "{{ $user->role }}", {{ $user->cabang_id ?? 'null' }})'
+                                        class="w-8 h-8 rounded-full bg-blue-50 text-blue-500 hover:bg-blue-500 hover:text-white transition flex items-center justify-center">
+                                        <i class="fas fa-edit text-sm"></i>
                                     </button>
-                                </form>
-                            </td>
+                                    <form action="{{ url('/adminKelolaPengguna/delete/' . $user->id) }}" method="POST"
+                                        class="inline delete-form"
+                                        onsubmit="return confirmDelete(event, '{{ addslashes($user->name) }}')">
+                                        @csrf
+                                        <button type="submit"
+                                            class="w-8 h-8 rounded-full bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition flex items-center justify-center">
+                                            <i class="fas fa-trash-alt text-sm"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                        <tr>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center py-6 text-gray-400">
-                                Belum ada data pengguna
+                            <td colspan="6" class="text-center py-12">
+                                <div class="flex flex-col items-center gap-3">
+                                    <i class="fas fa-users-slash text-5xl text-gray-300"></i>
+                                    <p class="text-gray-400">Belum ada data pengguna</p>
+                                    <button onclick="openModalAdd()"
+                                        class="mt-2 bg-[#E63946] text-white px-4 py-2 rounded-full text-sm hover:bg-red-700 transition">
+                                        <i class="fas fa-user-plus"></i> Tambah Pengguna Sekarang
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-        <div id="emptyMessage" class="text-center py-8 text-gray-400 hidden">Belum ada data pengguna. Klik "Tambah Pengguna"
-            untuk menambahkan.</div>
+
+        <!-- Pagination -->
+        @if ($users->hasPages())
+            <div class="px-4 py-3 border-t border-gray-100" id="paginationLinks">
+                {{ $users->links() }}
+            </div>
+        @endif
     </div>
 
     <!-- Modal Form Tambah/Edit Pengguna -->
     <div id="modalUser"
-        class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 modal-transition invisible opacity-0 p-4"
-        style="transition: opacity 0.2s ease, visibility 0.2s;">
-        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl">
-            <div class="flex justify-between items-center mb-4">
-                <h3 class="text-xl font-bold text-gray-800" id="modalTitle">Tambah Pengguna</h3>
-                <button id="closeModalBtn" class="text-gray-400 hover:text-gray-600"><i
-                        class="fas fa-times text-xl"></i></button>
-            </div>
-            @if (session('success'))
-                <div class="bg-green-100 text-green-700 p-3 rounded mb-4">
-                    {{ session('success') }}
+        class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 modal-transition invisible opacity-0 p-4"
+        style="transition: opacity 0.25s ease, visibility 0.25s;">
+        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl transform transition-all scale-95">
+            <div class="flex justify-between items-center mb-5">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-[#E63946]/10 flex items-center justify-center">
+                        <i class="fas fa-user-plus text-[#E63946]"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-800" id="modalTitle">Tambah Pengguna</h3>
                 </div>
-            @endif
-            <form method="POST" action="/adminKelolaPengguna/store" id="formUser">
+                <button id="closeModalBtn"
+                    class="text-gray-400 hover:text-gray-600 transition w-8 h-8 rounded-full hover:bg-gray-100">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <form method="POST" action="" id="formUser">
                 @csrf
                 <input type="hidden" name="id" id="editId" value="">
-                <div class="mb-3">
-                    <label class="block text-gray-700 font-semibold mb-1">Nama Lengkap</label>
-                    <input type="text" name="name" id="fullname" required
-                        class="w-full border border-gray-300 rounded-xl px-4 py-2 focus:border-[#E63946] focus:ring-1 focus:ring-[#E63946] outline-none">
-                </div>
-                <div class="mb-3">
-                    <label class="block text-gray-700 font-semibold mb-1">Username</label>
-                    <input type="text" name="username" id="username" required
-                        class="w-full border border-gray-300 rounded-xl px-4 py-2 focus:border-[#E63946] focus:ring-1 focus:ring-[#E63946] outline-none">
-                </div>
-                <div class="mb-3" id="passwordField">
-                    <label class="block text-gray-700 font-semibold mb-1">Password</label>
-                    <input type="password" name="password" id="password"
-                        class="w-full border border-gray-300 rounded-xl px-4 py-2 focus:border-[#E63946] focus:ring-1 focus:ring-[#E63946] outline-none">
-                    <p class="text-xs text-gray-400 mt-1" id="passwordHint">Kosongkan jika tidak mengubah password (untuk
-                        edit)</p>
-                </div>
-                <div class="mb-3">
-                    <label class="block text-gray-700 font-semibold mb-1">Role</label>
-                    <select name="role" id="role" class="w-full border border-gray-300 rounded-xl px-4 py-2">
-                        <option value="kasir">Kasir</option>
-                        <option value="admin">Admin</option>
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="block text-gray-700 font-semibold mb-1">Cabang</label>
-                    <select name="cabang_id" id="cabang" class="w-full border border-gray-300 rounded-xl px-4 py-2">
 
-                        <option value="">-- Pilih Cabang --</option>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-gray-700 font-semibold mb-2">
+                            <i class="fas fa-user mr-2 text-[#E63946]"></i> Nama Lengkap
+                        </label>
+                        <input type="text" name="name" id="fullname" required
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition"
+                            placeholder="Masukkan nama lengkap">
+                    </div>
 
-                        @foreach ($cabangs as $cab)
-                            <option value="{{ $cab->id }}">{{ $cab->nama }}</option>
-                        @endforeach
+                    <div>
+                        <label class="block text-gray-700 font-semibold mb-2">
+                            <i class="fas fa-at mr-2 text-[#E63946]"></i> Username
+                        </label>
+                        <input type="text" name="username" id="username" required
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition"
+                            placeholder="Masukkan username">
+                    </div>
 
-                    </select>
+                    <div id="passwordField">
+                        <label class="block text-gray-700 font-semibold mb-2">
+                            <i class="fas fa-lock mr-2 text-[#E63946]"></i> Password
+                        </label>
+                        <input type="password" name="password" id="password"
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition"
+                            placeholder="Masukkan password">
+                        <p class="text-xs text-gray-400 mt-1" id="passwordHint">Kosongkan jika tidak mengubah password
+                            (untuk edit)</p>
+                    </div>
+
+                    <div>
+                        <label class="block text-gray-700 font-semibold mb-2">
+                            <i class="fas fa-tag mr-2 text-[#E63946]"></i> Role
+                        </label>
+                        <select name="role" id="role"
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition">
+                            <option value="kasir">👤 Kasir</option>
+                            <option value="admin">👑 Admin</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-gray-700 font-semibold mb-2">
+                            <i class="fas fa-store mr-2 text-[#E63946]"></i> Cabang
+                        </label>
+                        <select name="cabang_id" id="cabang"
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition">
+                            <option value="">-- Pilih Cabang --</option>
+                            @foreach ($cabangs as $cab)
+                                <option value="{{ $cab->id }}">{{ $cab->nama }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                 </div>
-                {{-- <div class="mb-3">
-                <label class="block text-gray-700 font-semibold mb-1">Cabang</label>
-                <select id="cabang" class="w-full border border-gray-300 rounded-xl px-4 py-2">
-                    <option value="Cabang Utama">Cabang Utama</option>
-                    <option value="Cabang Gubeng">Cabang Gubeng</option>
-                    <option value="Cabang Wonokromo">Cabang Wonokromo</option>
-                </select>
-            </div>
-            <div class="mb-4">
-                <label class="block text-gray-700 font-semibold mb-1">Status</label>
-                <select id="status" class="w-full border border-gray-300 rounded-xl px-4 py-2">
-                    <option value="Aktif">Aktif</option>
-                    <option value="Tidak Aktif">Tidak Aktif</option>
-                </select>
-            </div> --}}
-                <div class="flex gap-3 justify-end">
+
+                <div class="flex gap-3 justify-end mt-6 pt-4 border-t border-gray-100">
                     <button type="button" id="cancelModalBtn"
-                        class="px-4 py-2 border border-gray-300 rounded-full text-gray-600 hover:bg-gray-100">Batal</button>
-                    <button type="submit"
-                        class="px-5 py-2 bg-[#E63946] hover:bg-red-700 text-white rounded-full font-semibold">Simpan</button>
+                        class="px-5 py-2 border border-gray-300 rounded-full text-gray-600 hover:bg-gray-100 transition font-medium">
+                        Batal
+                    </button>
+                    <button type="submit" id="submitBtn"
+                        class="px-5 py-2 bg-[#E63946] hover:bg-red-700 text-white rounded-full font-semibold transition flex items-center gap-2">
+                        <i class="fas fa-save"></i>
+                        <span class="btn-text">Simpan</span>
+                        <span class="btn-loading hidden">Menyimpan...</span>
+                    </button>
                 </div>
             </form>
         </div>
     </div>
 
+    <!-- Loading Overlay Global untuk Submit & Delete -->
+    <div id="globalLoading"
+        class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center">
+        <div class="bg-white rounded-2xl p-6 shadow-2xl flex flex-col items-center gap-3">
+            <div class="loading-ripple"></div>
+            <p class="text-gray-600 text-sm font-medium" id="loadingMessage">Menyimpan data...</p>
+        </div>
+    </div>
+
     <!-- Toast Notifikasi -->
     <div id="toastMessage" class="fixed bottom-5 left-1/2 transform -translate-x-1/2 z-50 hidden"></div>
+
+    <style>
+        .modal-transition .bg-white {
+            transition: transform 0.25s ease;
+        }
+
+        .modal-transition.visible .bg-white {
+            transform: scale(1);
+        }
+
+        .modal-transition:not(.visible) .bg-white {
+            transform: scale(0.95);
+        }
+
+        /* ========== ANIMASI LOADING UNIK ========== */
+
+        /* Spinner untuk loading tabel */
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #E63946;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        /* Ripple effect untuk loading global */
+        .loading-ripple {
+            position: relative;
+            width: 50px;
+            height: 50px;
+        }
+
+        .loading-ripple::before,
+        .loading-ripple::after {
+            content: '';
+            position: absolute;
+            border: 3px solid #E63946;
+            border-radius: 50%;
+            animation: ripple 1.8s ease-out infinite;
+        }
+
+        .loading-ripple::after {
+            animation-delay: -0.9s;
+        }
+
+        /* Keyframes */
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        @keyframes ripple {
+            0% {
+                width: 0;
+                height: 0;
+                opacity: 0.6;
+            }
+
+            100% {
+                width: 80px;
+                height: 80px;
+                opacity: 0;
+            }
+        }
+
+        /* Button loading state */
+        .btn-loading-state {
+            opacity: 0.7;
+            cursor: not-allowed !important;
+        }
+
+        .btn-loading-state .btn-text {
+            display: none;
+        }
+
+        .btn-loading-state .btn-loading {
+            display: inline-block;
+        }
+    </style>
 @endsection
 
 @section('scripts')
     <script>
-        const modal = document.getElementById('modalUser');
-
-        const btnTambah = document.getElementById('btnTambahPengguna');
-        const closeBtn = document.getElementById('closeModalBtn');
-        const cancelBtn = document.getElementById('cancelModalBtn');
-
-        // buka modal
-        // btnTambah.addEventListener('click', () => {
-        //     modal.classList.remove('invisible', 'opacity-0');
-        //     modal.classList.add('visible', 'opacity-100');
-        // });
-
-        // tutup modal
-        function closeModal() {
-            modal.classList.add('invisible', 'opacity-0');
-            modal.classList.remove('visible', 'opacity-100');
+        // =========================
+        // TOAST
+        // =========================
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toastMessage');
+            toast.innerHTML = `
+            <div class="bg-gray-800 text-white px-5 py-3 rounded-full shadow-lg text-sm flex items-center gap-2">
+                <i class="fas ${isError ? 'fa-exclamation-triangle' : 'fa-check-circle'}"></i> 
+                ${msg}
+            </div>
+        `;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
         }
 
-        closeBtn.addEventListener('click', closeModal);
-        cancelBtn.addEventListener('click', closeModal);
+        // =========================
+        // LOADING UTILS
+        // =========================
+        function showGlobalLoading(message = 'Menyimpan data...') {
+            const overlay = document.getElementById('globalLoading');
+            const msgSpan = document.getElementById('loadingMessage');
+            msgSpan.innerText = message;
+            overlay.classList.remove('hidden');
+        }
 
-        // klik luar modal
-        window.addEventListener('click', function(e) {
-            if (e.target === modal) {
-                closeModal();
+        function hideGlobalLoading() {
+            const overlay = document.getElementById('globalLoading');
+            overlay.classList.add('hidden');
+        }
+
+        function showTableLoading() {
+            const overlay = document.getElementById('tableLoadingOverlay');
+            overlay.classList.remove('hidden');
+        }
+
+        function hideTableLoading() {
+            const overlay = document.getElementById('tableLoadingOverlay');
+            overlay.classList.add('hidden');
+        }
+
+        function setButtonLoading(btn, isLoading) {
+            if (isLoading) {
+                btn.classList.add('btn-loading-state');
+                btn.disabled = true;
+            } else {
+                btn.classList.remove('btn-loading-state');
+                btn.disabled = false;
             }
-        });
+        }
 
-        const form = document.getElementById('formUser');
-        const fullname = document.getElementById('fullname');
-        const username = document.getElementById('username');
-        const role = document.getElementById('role');
-        const password = document.getElementById('password');
+        // =========================
+        // MODAL HANDLER
+        // =========================
+        const modal = document.getElementById('modalUser');
         const modalTitle = document.getElementById('modalTitle');
-        const editId = document.getElementById('editId');
+        const editIdInput = document.getElementById('editId');
+        const fullnameInput = document.getElementById('fullname');
+        const usernameInput = document.getElementById('username');
+        const passwordInput = document.getElementById('password');
+        const roleSelect = document.getElementById('role');
+        const cabangSelect = document.getElementById('cabang');
+        const passwordHint = document.getElementById('passwordHint');
+        const form = document.getElementById('formUser');
+        const submitBtn = document.getElementById('submitBtn');
 
-        // event edit
-        btnTambah.addEventListener('click', () => {
-
-            editId.value = '';
-
-            form.action = '/adminKelolaPengguna/store';
-
-            fullname.value = '';
-            username.value = '';
-            password.value = '';
-            role.value = 'kasir';
-
+        function openModalAdd() {
             modalTitle.innerText = 'Tambah Pengguna';
+            editIdInput.value = '';
+            fullnameInput.value = '';
+            usernameInput.value = '';
+            passwordInput.value = '';
+            passwordInput.required = true;
+            passwordHint.innerText = 'Password wajib diisi untuk pengguna baru';
+            roleSelect.value = 'kasir';
+            cabangSelect.value = '';
+            form.action = '{{ url('/adminKelolaPengguna/store') }}';
 
             modal.classList.remove('invisible', 'opacity-0');
             modal.classList.add('visible', 'opacity-100');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function openModalEdit(id, name, username, role, cabangId) {
+            modalTitle.innerText = 'Edit Pengguna';
+            editIdInput.value = id;
+            fullnameInput.value = name;
+            usernameInput.value = username;
+            passwordInput.value = '';
+            passwordInput.required = false;
+            passwordHint.innerText = 'Kosongkan jika tidak ingin mengubah password';
+            roleSelect.value = role;
+            cabangSelect.value = cabangId;
+            form.action = '{{ url('/adminKelolaPengguna/update') }}';
+
+            modal.classList.remove('invisible', 'opacity-0');
+            modal.classList.add('visible', 'opacity-100');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal() {
+            modal.classList.add('invisible', 'opacity-0');
+            modal.classList.remove('visible', 'opacity-100');
+            document.body.style.overflow = '';
+        }
+
+        // Form submit dengan loading
+        form.addEventListener('submit', function(e) {
+            // Validasi sebelum submit
+            if (!fullnameInput.value.trim()) {
+                e.preventDefault();
+                showToast('Nama lengkap harus diisi', true);
+                return;
+            }
+
+            if (!usernameInput.value.trim()) {
+                e.preventDefault();
+                showToast('Username harus diisi', true);
+                return;
+            }
+
+            if (modalTitle.innerText === 'Tambah Pengguna' && !passwordInput.value) {
+                e.preventDefault();
+                showToast('Password wajib diisi untuk pengguna baru', true);
+                return;
+            }
+
+            // 🔥 PERBAIKAN DI SINI
+            if (roleSelect.value === 'kasir' && !cabangSelect.value) {
+                e.preventDefault();
+                showToast('Kasir wajib pilih cabang', true);
+                return;
+            }
+
+            // Tampilkan loading
+            showGlobalLoading(
+                modalTitle.innerText === 'Tambah Pengguna' ?
+                'Menambahkan pengguna...' :
+                'Menyimpan perubahan...'
+            );
+
+            setButtonLoading(submitBtn, true);
         });
 
-        document.querySelectorAll('.btnEdit').forEach(btn => {
-            btn.addEventListener('click', () => {
+        // Konfirmasi delete dengan loading
+        function confirmDelete(event, userName) {
+            event.preventDefault();
+            if (confirm(`Yakin ingin menghapus pengguna "${userName}"?`)) {
+                showGlobalLoading('Menghapus pengguna...');
+                event.target.submit();
+            }
+            return false;
+        }
 
-                editId.value = btn.dataset.id;
-                fullname.value = btn.dataset.name;
-                username.value = btn.dataset.username;
-                role.value = btn.dataset.role;
-                password.value = '';
+        // Loading untuk pencarian
+        const searchForm = document.getElementById('searchForm');
+        if (searchForm) {
+            searchForm.addEventListener('submit', function() {
+                showTableLoading();
+            });
+        }
 
-                modalTitle.innerText = 'Edit Pengguna';
-
-                // ubah action
-                form.action = '/adminKelolaPengguna/update';
-
-                modal.classList.remove('invisible', 'opacity-0');
-                modal.classList.add('visible', 'opacity-100');
+        // Loading untuk pagination links
+        document.querySelectorAll('.pagination a').forEach(link => {
+            link.addEventListener('click', function() {
+                showTableLoading();
             });
         });
+
+        // =========================
+        // EVENT LISTENERS
+        // =========================
+        document.getElementById('btnTambahPengguna').addEventListener('click', openModalAdd);
+        document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+        document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+
+        window.addEventListener('click', (e) => {
+            if (e.target === modal) closeModal();
+        });
+
+        // Sembunyikan loading setelah halaman selesai load
+        window.addEventListener('load', function() {
+            hideGlobalLoading();
+            hideTableLoading();
+        });
+
+        // Tampilkan toast jika ada session flash message
+        @if (session('success'))
+            showToast('{{ session('success') }}');
+        @endif
+
+        @if (session('error'))
+            showToast('{{ session('error') }}', true);
+        @endif
+
+        @if ($errors->any())
+            showToast('{{ $errors->first() }}', true);
+        @endif
     </script>
 @endsection

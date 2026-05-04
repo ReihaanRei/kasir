@@ -30,4 +30,9 @@ class User extends Authenticatable
     {
         return $this->belongsTo(Cabang::class);
     }
+
+    public function transaksis()
+    {
+        return $this->hasMany(Transaksi::class, 'id_kasir');
+    }
 }

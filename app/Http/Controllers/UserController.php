@@ -35,15 +35,18 @@ class UserController extends Controller
                 'cabang_nama' => $user->cabang->nama ?? '-',
             ]);
 
+            // 🔥 tambahkan flash message
+            $message = 'Login berhasil, selamat datang ' . $user->name . ' 👋';
+
             if ($user->role === 'admin') {
-                return redirect('/admin');
+                return redirect('/admin')->with('success', $message);
             } else {
-                return redirect('/kasir/transaksi');
+                return redirect('/kasir/transaksi')->with('success', $message);
             }
         }
 
         // kalau gagal
-        return back()->with('error', 'Username atau password salah');
+        return back()->withErrors(['login' => 'Username atau password salah']);
     }
 
     // logout

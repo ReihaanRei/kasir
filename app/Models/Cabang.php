@@ -12,4 +12,14 @@ class Cabang extends Model
     {
         return $this->hasMany(User::class);
     }
+
+    public function stoks()
+    {
+        return $this->hasMany(Stok::class);
+    }
+
+    public function transaksis()
+    {
+        return $this->hasMany(Transaksi::class, 'id_cabang');
+    }
 }

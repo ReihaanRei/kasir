@@ -35,5 +35,19 @@ Route::post('/adminKelolaCabang/store', [AdminController::class, 'storeCabang'])
 Route::post('/adminKelolaCabang/update', [AdminController::class, 'updateCabang']);
 Route::post('/adminKelolaCabang/delete/{id}', [AdminController::class, 'deleteCabang']);
 
+Route::post('/adminKelolaBarang/store', [AdminController::class, 'storeBarang']);
+Route::post('/adminKelolaBarang/update', [AdminController::class, 'updateBarang']);
+Route::post('/adminKelolaBarang/delete/{id}', [AdminController::class, 'deleteBarang']);
+
+Route::post('/adminKelolaBarang/kategori/store', [AdminController::class, 'storeKategori']);
+Route::post('/adminKelolaBarang/kategori/delete/{id}', [AdminController::class, 'deleteKategori']);
+
+Route::post('/adminKelolaStok/store', [AdminController::class, 'storeStok']);
+Route::post('/adminKelolaStok/clearHistory', [AdminController::class, 'clearHistory']);
+
+Route::get('/admin/laporan/export', [AdminController::class, 'exportCsv']);
+
 // ================== KASIR ==================
 Route::get('/kasir/transaksi', [KasirController::class, 'transaksi']);
+
+Route::post('/kasir/checkout', [KasirController::class, 'checkout']);

@@ -5,6 +5,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Transaksi Kasir · Ini Jajans</title>
     <!-- Google Fonts + Font Awesome -->
     <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700;800&display=swap"
@@ -13,6 +14,100 @@
     <!-- Vite CSS (Tailwind sudah dikompilasi) -->
     @vite('resources/css/app.css')
     <style>
+        /* Loading Animation */
+        .global-loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            visibility: hidden;
+            opacity: 0;
+            transition: visibility 0.2s, opacity 0.2s;
+        }
+
+        .global-loading-overlay.show {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        .loading-ripple {
+            position: relative;
+            width: 60px;
+            height: 60px;
+            background: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2);
+        }
+
+        .loading-ripple::before,
+        .loading-ripple::after {
+            content: '';
+            position: absolute;
+            border: 3px solid #E63946;
+            border-radius: 50%;
+            animation: ripple 1.8s ease-out infinite;
+        }
+
+        .loading-ripple::after {
+            animation-delay: -0.9s;
+        }
+
+        .loading-ripple i {
+            font-size: 24px;
+            color: #E63946;
+            animation: pulse-icon 1s ease-in-out infinite;
+        }
+
+        @keyframes ripple {
+            0% {
+                width: 0;
+                height: 0;
+                opacity: 0.6;
+            }
+            100% {
+                width: 80px;
+                height: 80px;
+                opacity: 0;
+            }
+        }
+
+        @keyframes pulse-icon {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        /* Checkout Button Loading */
+        .btn-checkout-loading {
+            opacity: 0.7;
+            cursor: not-allowed;
+            position: relative;
+        }
+        .btn-checkout-loading .btn-text {
+            display: none;
+        }
+        .btn-checkout-loading .btn-spinner {
+            display: inline-block;
+        }
+        .btn-spinner {
+            display: none;
+            width: 18px;
+            height: 18px;
+            border: 2px solid white;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
         .glass-card {
             background: rgba(255, 255, 255, 0.75);
             backdrop-filter: blur(4px);
@@ -49,47 +144,252 @@
         }
 
         .product-card {
-            transition: all 0.2s ease;
+            background: white;
+            border-radius: 1rem;
+            transition: all 0.25s ease;
             cursor: pointer;
+            overflow: hidden;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            border: 1px solid rgba(0, 0, 0, 0.05);
         }
 
         .product-card:hover {
-            transform: translateY(-4px) scale(1.02);
+            transform: translateY(-4px);
             box-shadow: 0 20px 25px -12px rgba(0, 0, 0, 0.15);
-            background: rgba(255, 255, 255, 0.9);
+            border-color: rgba(230, 57, 70, 0.3);
+        }
+
+        .product-image {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            background-color: #FFF3E6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            transition: transform 0.3s ease;
+        }
+
+        .product-card:hover .product-image {
+            transform: scale(1.02);
+        }
+
+        .product-image img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .product-image i {
+            font-size: 48px;
+            color: #E63946;
+        }
+
+        .product-info {
+            padding: 0.75rem;
+            text-align: center;
+        }
+
+        .product-name {
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: #1f2937;
+            margin-bottom: 0.25rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .product-price {
+            color: #E63946;
+            font-weight: 800;
+            font-size: 1rem;
+            margin: 0.25rem 0;
+        }
+
+        .stok-menipis {
+            color: #dc2626;
+            font-weight: 600;
+        }
+
+        .qty-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background-color: #f3f4f6;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .qty-btn:hover {
+            background-color: #e5e7eb;
+            transform: scale(1.05);
+        }
+
+        .remove-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: #ef4444;
+        }
+
+        .remove-btn:hover {
+            background-color: #fee2e2;
+            transform: scale(1.05);
+        }
+
+        .toast-notification {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #1f2937;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 9999px;
+            font-size: 14px;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        .toast-notification.show {
+            opacity: 1;
+        }
+
+        .success-toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background-color: #10b981;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 12px;
+            font-size: 14px;
+            z-index: 1000;
+            transform: translateX(120%);
+            transition: transform 0.3s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .success-toast.show {
+            transform: translateX(0);
+        }
+
+        @media (max-width: 640px) {
+            .qty-btn, .remove-btn {
+                width: 36px;
+                height: 36px;
+            }
+            .product-name {
+                font-size: 0.75rem;
+            }
+            .product-price {
+                font-size: 0.85rem;
+            }
+        }
+
+        /* Modal Struk Styles */
+        .struk-paper {
+            font-family: 'Courier New', monospace, 'Quicksand';
+        }
+        #strukContent {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        #strukContent::-webkit-scrollbar {
+            width: 4px;
+        }
+        #strukContent::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        #strukContent::-webkit-scrollbar-thumb {
+            background: #E63946;
+            border-radius: 10px;
+        }
+        @keyframes fadeInScale {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        #strukModal.visible {
+            visibility: visible !important;
+            opacity: 1 !important;
+        }
+        #strukModal .bg-white {
+            animation: fadeInScale 0.2s ease-out;
         }
     </style>
 </head>
 
 <body class="font-['Quicksand'] bg-gradient-to-br from-[#FFF9EF] to-[#FFE6C9] min-h-screen">
 
+    <!-- Global Loading Overlay -->
+    <div id="globalLoading" class="global-loading-overlay">
+        <div class="loading-ripple">
+            <i class="fas fa-spinner"></i>
+        </div>
+    </div>
+
+    {{-- NOTIFIKASI LOGIN BERHASIL --}}
+    @if (session('success'))
+        <div id="successToast" class="success-toast">
+            <i class="fas fa-check-circle text-white text-lg"></i>
+            <span>{{ session('success') }}</span>
+            <button onclick="this.parentElement.remove()" class="ml-3 text-white hover:text-gray-200">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <script>
+            setTimeout(() => {
+                const toast = document.getElementById('successToast');
+                if (toast) {
+                    toast.classList.add('show');
+                    setTimeout(() => {
+                        toast.classList.remove('show');
+                        setTimeout(() => toast.remove(), 300);
+                    }, 3000);
+                }
+            }, 100);
+        </script>
+    @endif
+
+    <!-- Navbar -->
     <nav class="bg-white/80 backdrop-blur-md shadow-sm sticky top-0 z-20 border-b border-white/40">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex justify-between items-center py-3">
-
-                {{-- LEFT --}}
+            <div class="flex justify-between items-center py-3 flex-wrap gap-3">
                 <div class="flex items-center gap-3">
-                    <div
-                        class="w-9 h-9 rounded-full bg-[#FFF9EF] border-2 border-dashed border-[#E63946] flex items-center justify-center">
-                        <img src="/images/logo.png" alt="">
+                    <div class="w-10 h-10 rounded-full bg-[#FEF3E2] border-2 border-dashed border-[#E63946] flex items-center justify-center shadow-sm overflow-hidden">
+                        @if (file_exists(public_path('images/logo.png')))
+                            <img src="{{ asset('images/logo.png') }}" alt="Logo" class="w-full h-full object-cover">
+                        @else
+                            <i class="fas fa-chef-hat text-[#E63946] text-xl"></i>
+                        @endif
                     </div>
                     <div>
-                        <h1 class="font-extrabold text-lg" style="color: #FFD700; text-shadow: 1px 1px 0 #E63946;">
-                            ini jajans
-                        </h1>
+                        <h1 class="font-extrabold text-lg" style="color: #FFD700; text-shadow: 1px 1px 0 #E63946;">ini jajans</h1>
                         <p class="text-xs text-gray-500">Mode Kasir</p>
                     </div>
                 </div>
-
-                {{-- RIGHT --}}
-                <div class="flex items-center gap-4">
-
-                    {{-- TANGGAL --}}
-                    <div class="text-sm text-gray-600">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="text-sm text-gray-600 bg-white/50 px-3 py-1 rounded-full">
+                        <i class="fas fa-calendar-alt mr-1 text-[#E63946]"></i>
                         {{ \Carbon\Carbon::now()->translatedFormat('l, d F Y') }}
                     </div>
-
-                    {{-- CABANG --}}
                     <div class="flex items-center gap-2 bg-white rounded-full px-3 py-1 shadow-sm">
                         <i class="fas fa-store text-[#E63946]"></i>
                         <span class="text-sm font-semibold">
@@ -100,42 +400,18 @@
                             @endif
                         </span>
                     </div>
-
-                    {{-- USER --}}
                     <div class="flex items-center gap-2">
                         <i class="fas fa-user-circle text-2xl text-[#E63946]"></i>
                         <div class="text-sm">
-                            <p class="font-medium">
-                                Kasir : {{ session('name') }}
-                            </p>
-
-                            {{-- UCAPAN --}}
-                            <p class="text-xs text-gray-500">
-                                @php
-                                    $hour = now()->format('H');
-                                    if ($hour < 12) {
-                                        echo 'Selamat pagi 👋';
-                                    } elseif ($hour < 17) {
-                                        echo 'Selamat siang ☀️';
-                                    } elseif ($hour < 19) {
-                                        echo 'Selamat sore 🌇';
-                                    } else {
-                                        echo 'Selamat malam 🌙';
-                                    }
-                                @endphp
-                            </p>
+                            <p class="font-medium">Kasir : {{ session('name') }}</p>
                         </div>
                     </div>
-
-                    {{-- LOGOUT --}}
                     <form method="POST" action="/logout">
                         @csrf
-                        <button type="submit"
-                            class="bg-[#E63946] text-white px-3 py-2 rounded-lg text-sm hover:bg-red-600 transition">
-                            <i class="fas fa-sign-out-alt mr-1"></i> Logout
+                        <button type="submit" class="bg-[#E63946] text-white px-3 py-2 rounded-lg text-sm hover:bg-red-600 transition flex items-center gap-1">
+                            <i class="fas fa-sign-out-alt"></i> Logout
                         </button>
                     </form>
-
                 </div>
             </div>
         </div>
@@ -143,39 +419,50 @@
 
     <div class="max-w-7xl mx-auto px-4 py-6 md:py-8">
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Kiri: Daftar Menu -->
             <div class="lg:col-span-2">
                 <div class="glass-card p-5">
                     <div class="flex justify-between items-center mb-5 flex-wrap gap-2">
-                        <h2 class="text-xl font-bold text-gray-800"><i class="fas fa-boxes text-[#E63946] mr-2"></i>
-                            Pilih Menu</h2>
+                        <h2 class="text-xl font-bold text-gray-800"><i class="fas fa-boxes text-[#E63946] mr-2"></i> Pilih Menu</h2>
                         <div class="relative">
-                            <i
-                                class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                            <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
                             <input type="text" id="searchBarang" placeholder="Cari menu..."
-                                class="pl-10 pr-4 py-2 rounded-full border border-gray-300 focus:border-[#E63946] focus:ring-1 focus:ring-[#E63946] outline-none text-sm w-48 md:w-64 bg-white/80">
+                                class="pl-10 pr-8 py-2 rounded-full border border-gray-300 focus:border-[#E63946] focus:ring-1 focus:ring-[#E63946] outline-none text-sm w-48 md:w-64 bg-white/80">
+                            <button id="clearSearch"
+                                class="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 hidden">
+                                <i class="fas fa-times-circle"></i>
+                            </button>
                         </div>
                     </div>
                     <div id="barangContainer"
                         class="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-4 max-h-[550px] overflow-y-auto barang-list pr-1">
+                        <div class="col-span-full text-center text-gray-400 py-8">Memuat menu...</div>
                     </div>
                 </div>
             </div>
+
+            <!-- Kanan: Keranjang Belanja -->
             <div class="lg:col-span-1">
-                <div class="glass-card p-5 sticky top-24">
-                    <h2 class="text-xl font-bold text-gray-800 mb-4"><i
-                            class="fas fa-shopping-cart text-[#E63946] mr-2"></i> Keranjang</h2>
-                    <div id="cartContainer" class="max-h-[350px] overflow-y-auto mb-4 space-y-2 pr-1"></div>
-                    <div class="border-t border-gray-200 pt-4 space-y-2">
-                        <div class="flex justify-between text-lg font-semibold">
+                <div class="glass-card p-5 sticky top-24 rounded-2xl shadow-sm">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <i class="fas fa-shopping-cart text-[#E63946]"></i> Keranjang
+                        <span id="cartCountBadge" class="ml-auto bg-[#E63946] text-white text-xs rounded-full px-2 py-0.5">0</span>
+                    </h2>
+                    <div id="cartContainer" class="max-h-[350px] overflow-y-auto mb-4 space-y-2 pr-1">
+                        <div class="text-center text-gray-400 py-6">Keranjang kosong</div>
+                    </div>
+                    <div class="border-t border-gray-200 pt-4 space-y-3">
+                        <div class="flex justify-between items-center text-lg font-semibold">
                             <span>Total:</span>
-                            <span id="cartTotal" class="text-[#E63946]">Rp 0</span>
+                            <span id="cartTotal" class="text-[#E63946] text-xl">Rp 0</span>
                         </div>
                         <div class="flex gap-3">
-                            <button id="clearCartBtn"
-                                class="flex-1 py-2 border border-gray-300 rounded-full text-gray-600 hover:bg-gray-100 transition">Kosongkan</button>
+                            <button id="clearCartBtn" class="flex-1 py-2 border border-gray-300 rounded-full text-gray-600 hover:bg-gray-100 transition text-sm">Kosongkan</button>
                             <button id="checkoutBtn"
-                                class="flex-1 bg-[#E63946] hover:bg-red-700 text-white font-bold py-2 rounded-full btn-hover flex items-center justify-center gap-2">
-                                <i class="fas fa-receipt"></i> Bayar
+                                class="flex-1 bg-[#E63946] hover:bg-red-700 text-white font-bold py-2 rounded-full flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                disabled>
+                                <span class="btn-text"><i class="fas fa-receipt"></i> Bayar</span>
+                                <span class="btn-spinner"></span>
                             </button>
                         </div>
                     </div>
@@ -184,125 +471,149 @@
         </div>
     </div>
 
-    <div id="strukModal"
-        class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 modal-transition invisible opacity-0 p-4">
+    <!-- Toast & Modal -->
+    <div id="toast" class="toast-notification"></div>
+
+    <div id="strukModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 modal-transition invisible opacity-0 p-4">
         <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl">
             <div class="p-6">
                 <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-bold text-gray-800"><i class="fas fa-receipt text-[#E63946]"></i> Struk
-                        Pembayaran</h3>
-                    <button id="closeStrukBtn" class="text-gray-400 hover:text-gray-600"><i
-                            class="fas fa-times text-xl"></i></button>
+                    <h3 class="text-xl font-bold text-gray-800"><i class="fas fa-receipt text-[#E63946]"></i> Struk Pembayaran</h3>
+                    <button id="closeStrukBtn" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times text-xl"></i></button>
                 </div>
                 <div id="strukContent" class="text-sm font-mono space-y-2"></div>
                 <div class="flex gap-3 mt-6">
-                    <button id="newTransactionBtn"
-                        class="flex-1 bg-[#E63946] hover:bg-red-700 text-white font-semibold py-2 rounded-full">Transaksi
-                        Baru</button>
+                    <button id="printStrukBtn" class="flex-1 bg-green-600 hover:bg-green-700 text-white font-semibold py-2 rounded-full flex items-center justify-center gap-2">Cetak</button>
+                    <button id="newTransactionBtn" class="flex-1 bg-[#E63946] hover:bg-red-700 text-white font-semibold py-2 rounded-full">Transaksi Baru</button>
                 </div>
             </div>
         </div>
     </div>
 
     <script>
-        const daftarBarang = [{
-                id: 1,
-                nama: "Dimsum Ayam Premium",
-                harga: 25000,
-                stok: 45,
-                icon: "fas fa-drumstick-bite"
-            },
-            {
-                id: 2,
-                nama: "Dimsum Udang Mentai",
-                harga: 32000,
-                stok: 28,
-                icon: "fas fa-shrimp"
-            },
-            {
-                id: 3,
-                nama: "Mentai Sauce (100ml)",
-                harga: 15000,
-                stok: 7,
-                icon: "fas fa-jar"
-            },
-            {
-                id: 4,
-                nama: "Es Teh Tarik",
-                harga: 8000,
-                stok: 20,
-                icon: "fas fa-mug-hot"
-            },
-            {
-                id: 5,
-                nama: "Dimsum Sayuran",
-                harga: 18000,
-                stok: 12,
-                icon: "fas fa-leaf"
-            },
-            {
-                id: 6,
-                nama: "Kulit Pangsit",
-                harga: 10000,
-                stok: 30,
-                icon: "fas fa-wheat-awn"
-            },
-            {
-                id: 7,
-                nama: "Dimsum Salmon",
-                harga: 38000,
-                stok: 10,
-                icon: "fas fa-fish"
-            },
-            {
-                id: 8,
-                nama: "Mochi Ice Cream",
-                harga: 12000,
-                stok: 25,
-                icon: "fas fa-ice-cream"
+        // =========================
+        // LOADING UTILS
+        // =========================
+        function showGlobalLoading() {
+            const overlay = document.getElementById('globalLoading');
+            if (overlay) overlay.classList.add('show');
+        }
+        
+        function hideGlobalLoading() {
+            const overlay = document.getElementById('globalLoading');
+            if (overlay) overlay.classList.remove('show');
+        }
+
+        function setCheckoutButtonLoading(isLoading) {
+            const btn = document.getElementById('checkoutBtn');
+            if (!btn) return;
+            if (isLoading) {
+                btn.classList.add('btn-checkout-loading');
+                btn.disabled = true;
+            } else {
+                btn.classList.remove('btn-checkout-loading');
+                btn.disabled = cart.length === 0 || isProcessing;
             }
-        ];
+        }
+
+        // Data dari Laravel
+        const daftarBarang = @json($barangs ?? []);
+        const stokData = @json($stoks ?? []);
 
         let cart = [];
+        let isProcessing = false;
 
         function formatRupiah(angka) {
             return 'Rp ' + angka.toLocaleString('id-ID');
         }
 
+        function getStok(barangId) {
+            return stokData[barangId]?.stok ?? 0;
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+
+        function updateCheckoutButton() {
+            const btn = document.getElementById('checkoutBtn');
+            if (btn) btn.disabled = cart.length === 0 || isProcessing;
+        }
+
+        function updateCartBadge() {
+            const badge = document.getElementById('cartCountBadge');
+            const totalItems = cart.reduce((sum, i) => sum + i.jumlah, 0);
+            if (badge) badge.textContent = totalItems;
+        }
+
         function renderBarang() {
-            const searchTerm = document.getElementById('searchBarang').value.toLowerCase();
-            const filtered = daftarBarang.filter(item => item.nama.toLowerCase().includes(searchTerm) && item.stok > 0);
+            const search = document.getElementById('searchBarang')?.value.toLowerCase() || '';
             const container = document.getElementById('barangContainer');
+            const clearBtn = document.getElementById('clearSearch');
+            if (!container) return;
+            if (clearBtn) {
+                if (search.length > 0) clearBtn.classList.remove('hidden');
+                else clearBtn.classList.add('hidden');
+            }
+            const filtered = daftarBarang.filter(item => item.nama.toLowerCase().includes(search));
             if (filtered.length === 0) {
-                container.innerHTML =
-                    '<div class="col-span-full text-center text-gray-400 py-8">Tidak ada menu ditemukan</div>';
+                container.innerHTML = `<div class="col-span-full text-center text-gray-400 py-8">Tidak ada menu ditemukan</div>`;
                 return;
             }
-            container.innerHTML = filtered.map(item => `
-                <div class="product-card bg-white/80 rounded-xl p-4 shadow-sm border border-white/50" data-id="${item.id}">
-                    <div class="flex flex-col items-center text-center">
-                        <i class="${item.icon} text-4xl text-[#E63946] mb-2"></i>
-                        <div class="font-bold text-gray-800 text-base">${item.nama}</div>
-                        <div class="text-[#E63946] font-bold text-md mt-1">${formatRupiah(item.harga)}</div>
-                        <div class="text-xs text-gray-500 mt-1"><i class="fas fa-box"></i> Stok: ${item.stok}</div>
+            container.innerHTML = filtered.map(item => {
+                const stok = getStok(item.id);
+                const isLowStock = stok <= 5 && stok > 0;
+                const outOfStock = stok === 0;
+                return `
+                    <div class="product-card ${outOfStock ? 'opacity-70 cursor-not-allowed' : ''}" data-id="${item.id}">
+                        <div class="product-image">
+                            ${item.gambar ? `<img src="/storage/${item.gambar}" alt="${item.nama}">` : `<i class="fas fa-utensils"></i>`}
+                        </div>
+                        <div class="product-info">
+                            <div class="product-name">${escapeHtml((item.kategori?.nama ?? '-') + ' - ' + item.nama)}</div>
+                            <div class="product-price">${formatRupiah(item.harga)}</div>
+                            <div class="flex justify-between items-center text-xs mt-1">
+                                <span class="${isLowStock ? 'stok-menipis' : outOfStock ? 'text-gray-400' : 'text-green-600'}">
+                                    <i class="fas ${outOfStock ? 'fa-times-circle' : (isLowStock ? 'fa-exclamation-triangle' : 'fa-check-circle')} mr-1"></i>Stok: ${stok}
+                                </span>
+                            </div>
+                        </div>
                     </div>
-                </div>
-            `).join('');
-            document.querySelectorAll('#barangContainer .product-card').forEach(el => {
-                el.addEventListener('click', () => {
-                    const id = parseInt(el.dataset.id);
-                    tambahKeKeranjang(id);
-                });
+                `;
+            }).join('');
+            document.querySelectorAll('.product-card').forEach(el => {
+                const id = parseInt(el.dataset.id);
+                const stok = getStok(id);
+                if (stok <= 0) {
+                    el.style.cursor = 'not-allowed';
+                    el.style.pointerEvents = 'none';
+                } else {
+                    el.style.cursor = 'pointer';
+                    el.style.pointerEvents = 'auto';
+                    const newEl = el.cloneNode(true);
+                    el.parentNode.replaceChild(newEl, el);
+                    newEl.addEventListener('click', () => tambahKeKeranjang(id));
+                }
             });
         }
 
-        function tambahKeKeranjang(idBarang) {
-            const barang = daftarBarang.find(b => b.id === idBarang);
-            if (!barang || barang.stok <= 0) return;
-            const existing = cart.find(item => item.id === idBarang);
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function tambahKeKeranjang(id) {
+            const barang = daftarBarang.find(b => b.id === id);
+            const stok = getStok(id);
+            if (!barang || stok <= 0) return;
+            const existing = cart.find(i => i.id === id);
             if (existing) {
-                if (existing.jumlah + 1 > barang.stok) {
-                    alert(`Stok ${barang.nama} hanya tersisa ${barang.stok}`);
+                if (existing.jumlah + 1 > stok) {
+                    showToast(`Stok ${barang.nama} hanya ${stok}`, 'error');
                     return;
                 }
                 existing.jumlah++;
@@ -310,162 +621,262 @@
             } else {
                 cart.push({
                     id: barang.id,
+                    kategori: barang.kategori?.nama ?? '-',
                     nama: barang.nama,
                     harga: barang.harga,
                     jumlah: 1,
-                    subtotal: barang.harga,
-                    icon: barang.icon
+                    subtotal: barang.harga
                 });
             }
             renderCart();
+            showToast(`${(barang.kategori?.nama ?? '-') + ' - ' + barang.nama} ditambahkan`);
         }
 
         function renderCart() {
             const container = document.getElementById('cartContainer');
+            if (!container) return;
             if (cart.length === 0) {
-                container.innerHTML = '<div class="text-center text-gray-400 py-6">Keranjang kosong</div>';
+                container.innerHTML = `<div class="text-center text-gray-400 py-6">Keranjang kosong</div>`;
                 document.getElementById('cartTotal').innerText = formatRupiah(0);
+                updateCheckoutButton();
+                updateCartBadge();
                 return;
             }
             container.innerHTML = cart.map(item => `
                 <div class="flex justify-between items-center bg-white/70 rounded-lg p-2 shadow-sm">
-                    <div class="flex items-center gap-2 flex-1">
-                        <i class="${item.icon} text-[#E63946] text-sm w-5"></i>
-                        <div>
-                            <div class="font-semibold text-sm">${item.nama}</div>
-                            <div class="text-xs text-gray-500">${formatRupiah(item.harga)}</div>
-                        </div>
+                    <div class="flex-1">
+                        <div class="font-semibold text-sm text-gray-800">${escapeHtml((item.kategori ?? '-') + ' - ' + item.nama)}</div>
+                        <div class="text-xs text-gray-500">${formatRupiah(item.harga)}</div>
                     </div>
                     <div class="flex items-center gap-2">
-                        <button class="qtyMinus w-6 h-6 rounded-full bg-gray-200 hover:bg-gray-300 text-gray-700" data-id="${item.id}">-</button>
-                        <span class="w-8 text-center text-sm">${item.jumlah}</span>
-                        <button class="qtyPlus w-6 h-6 rounded-full bg-gray-200 hover:bg-gray-300 text-gray-700" data-id="${item.id}">+</button>
-                        <button class="removeItem text-red-500 hover:text-red-700 ml-1" data-id="${item.id}"><i class="fas fa-trash-alt text-sm"></i></button>
+                        <button class="qty-btn" data-id="${item.id}" data-delta="-1">-</button>
+                        <span class="w-6 text-center text-sm font-medium">${item.jumlah}</span>
+                        <button class="qty-btn" data-id="${item.id}" data-delta="1">+</button>
+                        <button class="remove-btn" data-id="${item.id}"><i class="fas fa-trash-alt text-sm"></i></button>
                     </div>
                 </div>
             `).join('');
-            const total = cart.reduce((sum, item) => sum + item.subtotal, 0);
+            document.querySelectorAll('.qty-btn').forEach(btn => {
+                btn.removeEventListener('click', handleQtyClick);
+                btn.addEventListener('click', handleQtyClick);
+            });
+            document.querySelectorAll('.remove-btn').forEach(btn => {
+                btn.removeEventListener('click', handleRemoveClick);
+                btn.addEventListener('click', handleRemoveClick);
+            });
+            const total = cart.reduce((sum, i) => sum + i.subtotal, 0);
             document.getElementById('cartTotal').innerText = formatRupiah(total);
-
-            document.querySelectorAll('.qtyMinus').forEach(btn => {
-                btn.removeEventListener('click', handleMinus);
-                btn.addEventListener('click', handleMinus);
-            });
-            document.querySelectorAll('.qtyPlus').forEach(btn => {
-                btn.removeEventListener('click', handlePlus);
-                btn.addEventListener('click', handlePlus);
-            });
-            document.querySelectorAll('.removeItem').forEach(btn => {
-                btn.removeEventListener('click', handleRemove);
-                btn.addEventListener('click', handleRemove);
-            });
+            updateCheckoutButton();
+            updateCartBadge();
         }
 
-        function handleMinus(e) {
+        function handleQtyClick(e) {
+            e.stopPropagation();
             const id = parseInt(e.currentTarget.dataset.id);
-            updateJumlah(id, -1);
+            const delta = parseInt(e.currentTarget.dataset.delta);
+            updateJumlah(id, delta);
         }
 
-        function handlePlus(e) {
+        function handleRemoveClick(e) {
+            e.stopPropagation();
             const id = parseInt(e.currentTarget.dataset.id);
-            updateJumlah(id, 1);
-        }
-
-        function handleRemove(e) {
-            const id = parseInt(e.currentTarget.dataset.id);
-            cart = cart.filter(item => item.id !== id);
-            renderCart();
+            removeItem(id);
         }
 
         function updateJumlah(id, delta) {
-            const index = cart.findIndex(item => item.id === id);
-            if (index === -1) return;
-            const item = cart[index];
-            const barang = daftarBarang.find(b => b.id === id);
-            const newJumlah = item.jumlah + delta;
-            if (newJumlah <= 0) {
-                cart.splice(index, 1);
-            } else if (barang && newJumlah > barang.stok) {
-                alert(`Stok ${barang.nama} hanya ${barang.stok}`);
+            const item = cart.find(i => i.id === id);
+            if (!item) return;
+            const stok = getStok(id);
+            const newQty = item.jumlah + delta;
+            if (newQty <= 0) {
+                cart = cart.filter(i => i.id !== id);
+                showToast(`${item.nama} dihapus`);
+            } else if (newQty > stok) {
+                showToast(`Stok hanya ${stok}`, 'error');
                 return;
             } else {
-                item.jumlah = newJumlah;
+                item.jumlah = newQty;
                 item.subtotal = item.jumlah * item.harga;
             }
             renderCart();
         }
 
-        document.getElementById('clearCartBtn').addEventListener('click', () => {
-            if (cart.length > 0 && confirm('Kosongkan semua item di keranjang?')) {
-                cart = [];
+        function removeItem(id) {
+            const item = cart.find(i => i.id === id);
+            if (item) {
+                cart = cart.filter(i => i.id !== id);
                 renderCart();
+                showToast(`${item.nama} dihapus`);
             }
-        });
-
-        document.getElementById('checkoutBtn').addEventListener('click', () => {
-            if (cart.length === 0) {
-                alert('Keranjang masih kosong');
-                return;
-            }
-            for (const item of cart) {
-                const barang = daftarBarang.find(b => b.id === item.id);
-                if (barang) barang.stok -= item.jumlah;
-            }
-            renderBarang();
-
-            const now = new Date();
-            const tanggal = now.toLocaleDateString('id-ID');
-            const waktu = now.toLocaleTimeString('id-ID');
-            const noStruk = 'INJ-' + now.getFullYear() + (now.getMonth() + 1).toString().padStart(2, '0') + now
-                .getDate().toString().padStart(2, '0') + '-' + Math.floor(Math.random() * 1000);
-            const totalBayar = cart.reduce((sum, i) => sum + i.subtotal, 0);
-
-            const strukHtml = `
-                <div class="text-center border-b pb-2">
-                    <div class="font-extrabold text-lg" style="color: #FFD700; text-shadow: 1px 1px 0 #E63946;">ini jajans</div>
-                    <div class="text-xs">Homemade Dimsum & Made with Love</div>
-                    <div class="text-xs mt-1">Cabang Utama</div>
-                    <div class="text-xs">${tanggal} ${waktu}</div>
-                    <div class="text-xs">Kasir: Kevin</div>
-                    <div class="text-xs font-mono">${noStruk}</div>
-                </div>
-                <div class="py-2 space-y-1">
-                    ${cart.map(item => `
-                                    <div class="flex justify-between text-xs">
-                                        <span>${item.nama} x${item.jumlah}</span>
-                                        <span>${formatRupiah(item.subtotal)}</span>
-                                    </div>
-                                `).join('')}
-                </div>
-                <div class="border-t pt-2 flex justify-between font-bold">
-                    <span>TOTAL</span>
-                    <span>${formatRupiah(totalBayar)}</span>
-                </div>
-                <div class="text-center text-xs text-gray-500 mt-3">Terima kasih! ❤️</div>
-            `;
-            document.getElementById('strukContent').innerHTML = strukHtml;
-
-            document.getElementById('strukModal').classList.remove('invisible', 'opacity-0');
-            document.getElementById('strukModal').classList.add('visible', 'opacity-100');
-
-            cart = [];
-            renderCart();
-        });
-
-        function closeStruk() {
-            const modal = document.getElementById('strukModal');
-            modal.classList.add('invisible', 'opacity-0');
-            modal.classList.remove('visible', 'opacity-100');
         }
-        document.getElementById('closeStrukBtn').addEventListener('click', closeStruk);
-        document.getElementById('newTransactionBtn').addEventListener('click', () => {
-            closeStruk();
-            renderBarang();
-        });
 
+        const clearSearchBtn = document.getElementById('clearSearch');
+        if (clearSearchBtn) {
+            clearSearchBtn.addEventListener('click', () => {
+                const searchInput = document.getElementById('searchBarang');
+                if (searchInput) {
+                    searchInput.value = '';
+                    renderBarang();
+                }
+            });
+        }
+
+        const clearCartBtn = document.getElementById('clearCartBtn');
+        if (clearCartBtn) {
+            clearCartBtn.addEventListener('click', () => {
+                if (cart.length && confirm('Kosongkan keranjang?')) {
+                    cart = [];
+                    renderCart();
+                    showToast('Keranjang dikosongkan');
+                }
+            });
+        }
+
+        // Checkout dengan loading animation
+        const checkoutBtn = document.getElementById('checkoutBtn');
+        if (checkoutBtn) {
+            checkoutBtn.addEventListener('click', async () => {
+                if (cart.length === 0) return;
+                if (isProcessing) return;
+                isProcessing = true;
+                updateCheckoutButton();
+                setCheckoutButtonLoading(true);
+                showGlobalLoading();
+
+                const csrf = document.querySelector('meta[name="csrf-token"]');
+                if (!csrf) {
+                    showToast('CSRF token tidak ditemukan', 'error');
+                    isProcessing = false;
+                    updateCheckoutButton();
+                    setCheckoutButtonLoading(false);
+                    hideGlobalLoading();
+                    return;
+                }
+                try {
+                    const res = await fetch('/kasir/checkout', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': csrf.getAttribute('content')
+                        },
+                        body: JSON.stringify({ items: cart })
+                    });
+                    const result = await res.json();
+                    if (!res.ok) throw new Error(result.message || 'Server error');
+                    if (result.success) {
+                        const total = cart.reduce((sum, i) => sum + i.subtotal, 0);
+                        const info = {
+                            kode: result.kode_transaksi,
+                            kasir: result.kasir,
+                            cabang: result.cabang
+                        };
+                        showStrukModal(cart, total, info);
+                        cart.forEach(item => {
+                            if (stokData[item.id]) stokData[item.id].stok -= item.jumlah;
+                        });
+                        cart = [];
+                        renderCart();
+                        renderBarang();
+                        showToast('Transaksi berhasil 🎉');
+                    } else {
+                        showToast(result.message, 'error');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    showToast(err.message, 'error');
+                } finally {
+                    isProcessing = false;
+                    updateCheckoutButton();
+                    setCheckoutButtonLoading(false);
+                    hideGlobalLoading();
+                }
+            });
+        }
+
+        function showStrukModal(cart, total, info) {
+            const itemsHtml = cart.map(item => `
+                <div class="flex justify-between items-center py-1.5 border-b border-dashed border-gray-100 last:border-0">
+                    <div class="flex-1">
+                        <div class="font-semibold text-sm text-gray-800">${escapeHtml((item.kategori ?? '-') + ' - ' + item.nama)}</div>
+                        <div class="text-xs text-gray-500">${formatRupiah(item.harga)} × ${item.jumlah}</div>
+                    </div>
+                    <div class="font-bold text-sm text-gray-800">${formatRupiah(item.subtotal)}</div>
+                </div>
+            `).join('');
+            const now = new Date();
+            const tanggal = now.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+            const waktu = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            const strukContent = document.getElementById('strukContent');
+            if (strukContent) {
+                strukContent.innerHTML = `
+                    <div class="struk-paper">
+                        <div class="text-center border-b-2 border-dashed border-gray-200 pb-3 mb-3">
+                            <div class="flex justify-center mb-2">
+                                <div class="w-12 h-12 rounded-full bg-[#FEF3E2] border-2 border-dashed border-[#E63946] flex items-center justify-center">
+                                    <i class="fas fa-chef-hat text-[#E63946] text-xl"></i>
+                                </div>
+                            </div>
+                            <div class="font-extrabold text-xl" style="color: #FFD700; text-shadow: 1px 1px 0 #E63946;">ini jajans</div>
+                            <div class="text-xs text-gray-500 mt-0.5">Homemade Dimsum & Made with Love ❤️</div>
+                            <div class="text-xs text-gray-400 mt-2">📍 ${info.cabang}</div>
+                        </div>
+                        <div class="bg-gray-50 rounded-lg p-2 mb-3 text-xs">
+                            <div class="flex justify-between"><span class="text-gray-500">No. Transaksi</span><span class="font-mono font-semibold">${info.kode}</span></div>
+                            <div class="flex justify-between mt-1"><span class="text-gray-500">Tanggal</span><span>${tanggal}</span></div>
+                            <div class="flex justify-between mt-1"><span class="text-gray-500">Waktu</span><span>${waktu}</span></div>
+                            <div class="flex justify-between mt-1"><span class="text-gray-500">Kasir</span><span class="font-semibold">${info.kasir}</span></div>
+                        </div>
+                        <div class="mb-3">
+                            <div class="flex justify-between text-xs font-semibold text-gray-500 uppercase tracking-wider pb-1 border-b border-gray-200"><span>Item</span><span>Subtotal</span></div>
+                            <div class="mt-1 space-y-1 max-h-48 overflow-y-auto">${itemsHtml}</div>
+                        </div>
+                        <div class="border-t-2 border-dashed border-gray-200 pt-3 mb-3">
+                            <div class="flex justify-between items-center"><span class="font-bold text-gray-800">TOTAL</span><div class="text-right"><span class="font-extrabold text-xl text-[#E63946]">${formatRupiah(total)}</span></div></div>
+                        </div>
+                        <div class="text-center border-t-2 border-dashed border-gray-200 pt-3">
+                            <div class="text-xs text-gray-500">Terima kasih 🙏</div>
+                            <div class="text-xs text-gray-400 mt-1">Selamat menikmati!</div>
+                            <div class="text-xs text-gray-400 mt-2">⭐ Follow @ini.jajans untuk promo</div>
+                        </div>
+                    </div>
+                `;
+            }
+            const modal = document.getElementById('strukModal');
+            if (modal) {
+                modal.classList.remove('invisible', 'opacity-0');
+                modal.classList.add('visible', 'opacity-100');
+            }
+        }
+
+        function closeStrukModal() {
+            const modal = document.getElementById('strukModal');
+            if (modal) {
+                modal.classList.add('invisible', 'opacity-0');
+                modal.classList.remove('visible', 'opacity-100');
+            }
+        }
+
+        function printStruk() {
+            const printContent = document.getElementById('strukContent');
+            if (!printContent) return;
+            const originalContent = printContent.innerHTML;
+            const win = window.open('', '_blank', 'width=400,height=600');
+            win.document.write(`<!DOCTYPE html><html><head><title>Struk Ini Jajans</title><meta charset="UTF-8"><style>*{margin:0;padding:0;box-sizing:border-box;}body{font-family:'Courier New',monospace;padding:20px;font-size:12px;line-height:1.4;color:#1f2937;max-width:350px;margin:0 auto;}.struk-paper{background:white;}.text-center{text-align:center;}.border-dashed{border-style:dashed;}.border-gray-200{border-color:#e5e7eb;}.border-b{border-bottom-width:1px;}.border-t{border-top-width:1px;}.border-b-2{border-bottom-width:2px;}.border-t-2{border-top-width:2px;}.pb-3{padding-bottom:0.75rem;}.pt-3{padding-top:0.75rem;}.mb-3{margin-bottom:0.75rem;}.mt-1{margin-top:0.25rem;}.mt-2{margin-top:0.5rem;}.flex{display:flex;}.justify-between{justify-content:space-between;}.justify-center{justify-content:center;}.items-center{align-items:center;}.font-bold{font-weight:700;}.font-extrabold{font-weight:800;}.font-semibold{font-weight:600;}.font-mono{font-family:monospace;}.text-xs{font-size:10px;}.text-sm{font-size:11px;}.text-xl{font-size:16px;}.text-gray-400{color:#9ca3af;}.text-gray-500{color:#6b7280;}.text-gray-800{color:#1f2937;}.text-\\[\\#E63946\\]{color:#E63946;}.bg-gray-50{background-color:#f9fafb;}.rounded-lg{border-radius:0.5rem;}.p-2{padding:0.5rem;}.uppercase{text-transform:uppercase;}.tracking-wider{letter-spacing:0.05em;}.space-y-1>*+*{margin-top:0.25rem;}.max-h-48{max-height:12rem;}.overflow-y-auto{overflow-y:auto;}@media print{body{padding:0;margin:0;}}</style></head><body>${originalContent}<div class="text-center text-xs text-gray-400 mt-4 no-print"><button onclick="window.print()" style="padding:8px 16px;background:#E63946;color:white;border:none;border-radius:8px;cursor:pointer;">Cetak Struk</button></div><script>window.onload=function(){setTimeout(function(){window.print();},500);};<\/script></body></html>`);
+            win.document.close();
+        }
+
+        const printBtn = document.getElementById('printStrukBtn');
+        if (printBtn) printBtn.addEventListener('click', (e) => { e.preventDefault(); printStruk(); });
+        const closeBtn = document.getElementById('closeStrukBtn');
+        if (closeBtn) closeBtn.addEventListener('click', closeStrukModal);
+        const newTransactionBtn = document.getElementById('newTransactionBtn');
+        if (newTransactionBtn) newTransactionBtn.addEventListener('click', closeStrukModal);
+
+        // Inisialisasi
         renderBarang();
         renderCart();
-        document.getElementById('searchBarang').addEventListener('input', renderBarang);
+        const searchInput = document.getElementById('searchBarang');
+        if (searchInput) searchInput.addEventListener('input', renderBarang);
     </script>
 </body>
 
