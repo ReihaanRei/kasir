@@ -75,7 +75,7 @@
                 <p class="text-2xl font-bold text-gray-800" id="totalPenjualan">Rp 0</p>
             </div>
             <div class="w-12 h-12 rounded-full bg-[#E63946]/10 flex items-center justify-center">
-                <i class="fas fa-chart-simple text-2xl text-[#E63946]"></i>
+                <i class="fas fa-dollar-sign text-2xl text-[#E63946]"></i>
             </div>
         </div>
         <div class="glass-card p-5 flex items-center justify-between hover:shadow-lg transition">
@@ -136,9 +136,9 @@
                     class="pl-10 pr-4 py-1.5 rounded-full border border-gray-300 text-sm focus:ring-2 focus:ring-[#E63946]/20 focus:border-[#E63946] outline-none">
             </div>
         </div>
-        <div class="overflow-x-auto max-h-[500px] overflow-y-auto border border-gray-100 rounded-lg">
+        <div class="overflow-x-auto border border-gray-100 rounded-lg">
             <table class="min-w-full text-sm">
-                <thead class="bg-[#E63946]/5 border-b border-gray-200 sticky top-0 z-10">
+                <thead class="bg-[#E63946]/5 border-b border-gray-200">
                     <tr class="text-left text-gray-600">
                         <th class="py-3 px-4">ID</th>
                         <th class="py-3 px-4">Tanggal</th>
@@ -152,6 +152,7 @@
                 <tbody id="tableTransaksi"></tbody>
             </table>
         </div>
+        <div id="paginationControls" class="px-4 py-3 bg-white border-t border-gray-100 flex flex-wrap justify-between items-center gap-2 mt-3"></div>
         <div id="emptyTransaksi" class="text-center py-8 text-gray-400 hidden">
             <i class="fas fa-box-open text-3xl mb-2"></i>
             <p>Tidak ada transaksi dalam periode ini</p>
@@ -258,6 +259,8 @@
         // Data dari controller
         const transaksiData = @json($transaksis);
         let salesChart = null;
+        let currentPage = 1;
+        const itemsPerPage = 10;
 
         function formatRupiah(angka) {
             return 'Rp ' + Number(angka).toLocaleString('id-ID');
@@ -315,14 +318,28 @@
                     .includes(searchTerm));
             }
 
+            // PAGINATION LOGIC
+            const totalItems = displayData.length;
+            const totalPages = Math.ceil(totalItems / itemsPerPage);
+            
+            // Adjust current page if out of bounds
+            if (currentPage > totalPages) currentPage = Math.max(1, totalPages);
+
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage;
+            const paginatedData = displayData.slice(startIndex, endIndex);
+
             const tbody = document.getElementById('tableTransaksi');
             const emptyMsg = document.getElementById('emptyTransaksi');
+            const paginationControls = document.getElementById('paginationControls');
+
             if (displayData.length === 0) {
                 tbody.innerHTML = '';
                 emptyMsg.classList.remove('hidden');
+                paginationControls.innerHTML = '';
             } else {
                 emptyMsg.classList.add('hidden');
-                tbody.innerHTML = displayData.map(trx => `
+                tbody.innerHTML = paginatedData.map(trx => `
                     <tr class="border-b border-gray-100 hover:bg-white/40 transition group">
                         <td class="py-3 px-4 font-mono text-xs">${trx.id}</td>
                         <td class="py-3 px-4">${trx.tanggal}</td>
@@ -337,54 +354,240 @@
                         </td>
                     </tr>
                 `).join('');
+
+                // Render Pagination Controls
+                const startItem = totalItems > 0 ? startIndex + 1 : 0;
+                const endItem = Math.min(totalItems, endIndex);
+                
+                let pagesHtml = '';
+                
+                // Add Previous Button
+                const prevDisabled = currentPage === 1 ? 'disabled opacity-50 cursor-not-allowed' : '';
+                pagesHtml += `
+                    <button onclick="setPage(${currentPage - 1})" ${prevDisabled} class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-100 text-xs font-semibold transition">
+                        Sebelumnya
+                    </button>
+                `;
+
+                // Add Page number buttons (show up to 5 page numbers)
+                let startPage = Math.max(1, currentPage - 2);
+                let endPage = Math.min(totalPages, startPage + 4);
+                if (endPage - startPage < 4) {
+                    startPage = Math.max(1, endPage - 4);
+                }
+
+                for (let p = startPage; p <= endPage; p++) {
+                    const activeClass = p === currentPage 
+                        ? 'bg-[#E63946] text-white border-[#E63946]' 
+                        : 'border-gray-300 hover:bg-gray-100 text-gray-700';
+                    pagesHtml += `
+                        <button onclick="setPage(${p})" class="w-8 h-8 rounded-full border ${activeClass} text-xs font-semibold transition">
+                            ${p}
+                        </button>
+                    `;
+                }
+
+                // Add Next Button
+                const nextDisabled = currentPage === totalPages ? 'disabled opacity-50 cursor-not-allowed' : '';
+                pagesHtml += `
+                    <button onclick="setPage(${currentPage + 1})" ${nextDisabled} class="px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-100 text-xs font-semibold transition">
+                        Selanjutnya
+                    </button>
+                `;
+
+                paginationControls.innerHTML = `
+                    <span class="text-xs text-gray-500">
+                        Menampilkan ${startItem} - ${endItem} dari ${totalItems} transaksi
+                    </span>
+                    <div class="flex gap-1 items-center">
+                        ${pagesHtml}
+                    </div>
+                `;
             }
             updateChart(displayData);
+        }
+
+        // Helper to change page
+        window.setPage = function(page) {
+            currentPage = page;
+            updateUI();
         }
 
         // Chart
         function updateChart(data) {
             const emptyEl = document.getElementById('emptyChart');
+
             if (!data.length) {
                 if (salesChart) salesChart.destroy();
                 emptyEl.classList.remove('hidden');
                 return;
             }
+
             emptyEl.classList.add('hidden');
-            const group = {};
-            data.forEach(trx => {
-                group[trx.tanggal] = (group[trx.tanggal] || 0) + trx.total;
+
+            const periode = document.getElementById('periodeSelect').value;
+            const dari = document.getElementById('tglMulai').value;
+            const sampai = document.getElementById('tglSelesai').value;
+
+            // Sort data ascending by date (parsing date safely in cross-browser environment)
+            const sortedData = [...data].sort((a, b) => {
+                const dateA = new Date(a.tanggal.replace(' ', 'T'));
+                const dateB = new Date(b.tanggal.replace(' ', 'T'));
+                return dateA - dateB;
             });
-            const labels = Object.keys(group).sort();
-            const values = labels.map(l => group[l]);
+
+            let labels = [];
+            let values = [];
+            const group = {};
+
+            if (periode === 'hari') {
+                // Group by hour
+                sortedData.forEach(trx => {
+                    const date = new Date(trx.tanggal.replace(' ', 'T'));
+                    const hr = date.getHours().toString().padStart(2, '0') + ':00';
+                    group[hr] = (group[hr] || 0) + trx.total;
+                });
+                labels = Object.keys(group).sort();
+                values = labels.map(lbl => group[lbl]);
+            } 
+            else if (periode === 'minggu') {
+                // Pre-initialize all 7 weekdays in Indonesian
+                const daysName = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+                daysName.forEach(d => {
+                    group[d] = 0;
+                });
+
+                sortedData.forEach(trx => {
+                    const date = new Date(trx.tanggal.replace(' ', 'T'));
+                    let dayIdx = date.getDay() - 1; // getDay() yields 0 for Sunday
+                    if (dayIdx < 0) dayIdx = 6;     // Sunday mapped to 6
+                    const dName = daysName[dayIdx];
+                    group[dName] += trx.total;
+                });
+
+                labels = daysName;
+                values = labels.map(lbl => group[lbl]);
+            } 
+            else if (periode === 'bulan') {
+                // Group by week (Minggu 1 - Minggu 5)
+                const weeks = ['Minggu 1', 'Minggu 2', 'Minggu 3', 'Minggu 4', 'Minggu 5'];
+                weeks.forEach(w => {
+                    group[w] = 0;
+                });
+
+                sortedData.forEach(trx => {
+                    const date = new Date(trx.tanggal.replace(' ', 'T'));
+                    const week = Math.ceil(date.getDate() / 7);
+                    const wName = 'Minggu ' + Math.min(5, week);
+                    group[wName] += trx.total;
+                });
+
+                labels = weeks;
+                values = labels.map(lbl => group[lbl]);
+            } 
+            else if (periode === 'custom') {
+                if (dari && sampai) {
+                    const start = new Date(dari);
+                    const end = new Date(sampai);
+                    const diffTime = Math.abs(end - start);
+                    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+                    if (diffDays <= 1) {
+                        // Group by hour
+                        sortedData.forEach(trx => {
+                            const date = new Date(trx.tanggal.replace(' ', 'T'));
+                            const hr = date.getHours().toString().padStart(2, '0') + ':00';
+                            group[hr] = (group[hr] || 0) + trx.total;
+                        });
+                        labels = Object.keys(group).sort();
+                        values = labels.map(lbl => group[lbl]);
+                    } 
+                    else if (diffDays <= 31) {
+                        // Group by date (DD/MM) in range
+                        const tempDate = new Date(start);
+                        const dateList = [];
+                        while (tempDate <= end) {
+                            const dateStr = tempDate.getDate().toString().padStart(2, '0') + '/' + (tempDate.getMonth() + 1).toString().padStart(2, '0');
+                            group[dateStr] = 0;
+                            dateList.push(dateStr);
+                            tempDate.setDate(tempDate.getDate() + 1);
+                        }
+
+                        sortedData.forEach(trx => {
+                            const date = new Date(trx.tanggal.replace(' ', 'T'));
+                            const dateStr = date.getDate().toString().padStart(2, '0') + '/' + (date.getMonth() + 1).toString().padStart(2, '0');
+                            if (group[dateStr] !== undefined) {
+                                group[dateStr] += trx.total;
+                            }
+                        });
+
+                        labels = dateList;
+                        values = labels.map(lbl => group[lbl]);
+                    } 
+                    else {
+                        // Group by month/year
+                        sortedData.forEach(trx => {
+                            const date = new Date(trx.tanggal.replace(' ', 'T'));
+                            const monthYear = date.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+                            group[monthYear] = (group[monthYear] || 0) + trx.total;
+                        });
+                        labels = Object.keys(group);
+                        values = labels.map(lbl => group[lbl]);
+                    }
+                } else {
+                    // Fallback
+                    sortedData.forEach(trx => {
+                        const date = new Date(trx.tanggal.replace(' ', 'T'));
+                        const dateStr = date.toLocaleDateString('id-ID');
+                        group[dateStr] = (group[dateStr] || 0) + trx.total;
+                    });
+                    labels = Object.keys(group);
+                    values = labels.map(lbl => group[lbl]);
+                }
+            }
+
+            // =========================
+            // DESTROY OLD CHART
+            // =========================
             if (salesChart) salesChart.destroy();
+
+            // =========================
+            // CREATE CHART
+            // =========================
             salesChart = new Chart(document.getElementById('salesChart'), {
                 type: 'line',
                 data: {
                     labels,
                     datasets: [{
+                        label: 'Pendapatan Penjualan',
                         data: values,
                         borderColor: '#E63946',
-                        backgroundColor: 'rgba(230,57,70,0.1)',
+                        backgroundColor: 'rgba(230, 57, 70, 0.05)',
+                        borderWidth: 2,
                         fill: true,
                         tension: 0.3,
                         pointBackgroundColor: '#FFD700',
-                        pointBorderColor: '#E63946'
+                        pointBorderColor: '#E63946',
+                        pointRadius: 4,
+                        pointHoverRadius: 6
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: true,
                     plugins: {
+                        legend: { display: true },
                         tooltip: {
                             callbacks: {
-                                label: (ctx) => `Rp ${ctx.raw.toLocaleString()}`
+                                label: (ctx) => 'Rp ' + ctx.raw.toLocaleString('id-ID')
                             }
                         }
                     },
                     scales: {
                         y: {
+                            beginAtZero: true,
                             ticks: {
-                                callback: (value) => 'Rp ' + value.toLocaleString()
+                                callback: (value) => 'Rp ' + value.toLocaleString('id-ID')
                             }
                         }
                     }
@@ -439,7 +642,10 @@
             window.location.href = '/admin/laporan/export' + params;
         };
 
-        document.getElementById('searchTransaksi').oninput = () => updateUI();
+        document.getElementById('searchTransaksi').oninput = () => {
+            currentPage = 1;
+            updateUI();
+        };
 
         // Toggle custom date range (tetap menggunakan fungsi yang sama seperti sebelumnya)
         document.getElementById('periodeSelect').addEventListener('change', function() {

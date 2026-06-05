@@ -15,12 +15,133 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 
 class AdminController extends Controller
 {
-    public function dashboard()
+    public function dashboard(Request $request)
     {
-        return view('admin.dashboard');
+        $selectedCabang = $request->get('cabang');
+
+        // 1. Total Penjualan (all-time)
+        $totalPenjualanQuery = Transaksi::query();
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $totalPenjualanQuery->where('id_cabang', $selectedCabang);
+        }
+        $totalPenjualan = $totalPenjualanQuery->sum('total_harga');
+
+        // 2. Persen Penjualan (Minggu ini vs Minggu lalu)
+        $startOfWeek = Carbon::now()->startOfWeek(Carbon::MONDAY);
+        $endOfWeek = Carbon::now()->endOfWeek(Carbon::SUNDAY);
+        
+        $salesThisWeekQuery = Transaksi::whereBetween('tanggal_transaksi', [$startOfWeek, $endOfWeek]);
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $salesThisWeekQuery->where('id_cabang', $selectedCabang);
+        }
+        $salesThisWeek = $salesThisWeekQuery->sum('total_harga');
+
+        $startOfLastWeek = Carbon::now()->subWeek()->startOfWeek(Carbon::MONDAY);
+        $endOfLastWeek = Carbon::now()->subWeek()->endOfWeek(Carbon::SUNDAY);
+        
+        $salesLastWeekQuery = Transaksi::whereBetween('tanggal_transaksi', [$startOfLastWeek, $endOfLastWeek]);
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $salesLastWeekQuery->where('id_cabang', $selectedCabang);
+        }
+        $salesLastWeek = $salesLastWeekQuery->sum('total_harga');
+
+        if ($salesLastWeek > 0) {
+            $persenPenjualan = (($salesThisWeek - $salesLastWeek) / $salesLastWeek) * 100;
+        } else {
+            $persenPenjualan = $salesThisWeek > 0 ? 100 : 0;
+        }
+
+        // 3. Jumlah Transaksi Bulan Ini
+        $startOfMonth = Carbon::now()->startOfMonth();
+        $endOfMonth = Carbon::now()->endOfMonth();
+        
+        $transaksiBulanIniQuery = Transaksi::whereBetween('tanggal_transaksi', [$startOfMonth, $endOfMonth]);
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $transaksiBulanIniQuery->where('id_cabang', $selectedCabang);
+        }
+        $transaksiBulanIni = $transaksiBulanIniQuery->count();
+
+        // 4. Total Barang Aktif (Tetap global)
+        $totalBarang = Barang::count();
+
+        // 5. Stok Hampir Habis (stok <= 5)
+        $stokHampirHabisQuery = Stok::where('stok', '<=', 5);
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $stokHampirHabisQuery->where('cabang_id', $selectedCabang);
+        }
+        $stokHampirHabis = $stokHampirHabisQuery->count();
+
+        // 6. Grafik 7 Hari Terakhir (rolling 7 hari)
+        $chartLabels7 = [];
+        $chartData7 = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $date = Carbon::today()->subDays($i);
+            $chartLabels7[] = $date->format('d/m');
+            
+            $salesQuery = Transaksi::whereDate('tanggal_transaksi', $date);
+            if ($selectedCabang && $selectedCabang !== 'all') {
+                $salesQuery->where('id_cabang', $selectedCabang);
+            }
+            $sales = $salesQuery->sum('total_harga');
+            $chartData7[] = (int) $sales;
+        }
+
+        // 7. Grafik Bulan Ini (day-by-day)
+        $chartLabelsMonth = [];
+        $chartDataMonth = [];
+        $daysInMonth = Carbon::today()->daysInMonth;
+        for ($i = 1; $i <= $daysInMonth; $i++) {
+            $date = Carbon::today()->startOfMonth()->addDays($i - 1);
+            $chartLabelsMonth[] = $date->format('j');
+            
+            $salesQuery = Transaksi::whereDate('tanggal_transaksi', $date);
+            if ($selectedCabang && $selectedCabang !== 'all') {
+                $salesQuery->where('id_cabang', $selectedCabang);
+            }
+            $sales = $salesQuery->sum('total_harga');
+            $chartDataMonth[] = (int) $sales;
+        }
+
+        // 8. Transaksi Terbaru (limit 5)
+        $transaksiTerbaruQuery = Transaksi::with(['kasir', 'cabang']);
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $transaksiTerbaruQuery->where('id_cabang', $selectedCabang);
+        }
+        $transaksiTerbaru = $transaksiTerbaruQuery->latest('tanggal_transaksi')
+            ->limit(5)
+            ->get();
+
+        // 9. Stok Barang Kritis (stok <= 5, limit 5)
+        $stokKritisQuery = Stok::with(['barang.kategori', 'cabang'])->where('stok', '<=', 5);
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $stokKritisQuery->where('cabang_id', $selectedCabang);
+        }
+        $stokKritis = $stokKritisQuery->orderBy('stok', 'asc')
+            ->limit(5)
+            ->get();
+
+        // 10. Cabang Aktif
+        $cabangs = Cabang::withCount(['users', 'transaksis'])->get();
+
+        return view('admin.dashboard', compact(
+            'totalPenjualan',
+            'persenPenjualan',
+            'transaksiBulanIni',
+            'totalBarang',
+            'stokHampirHabis',
+            'chartLabels7',
+            'chartData7',
+            'chartLabelsMonth',
+            'chartDataMonth',
+            'transaksiTerbaru',
+            'stokKritis',
+            'cabangs'
+        ));
     }
 
     public function barang(Request $request)
@@ -179,7 +300,21 @@ class AdminController extends Controller
         }
 
         // =========================
-        // 📜 RIWAYAT (FILTER BARU 🔥)
+        // 📦 PAGINATE STOK
+        // =========================
+        $currentPage = LengthAwarePaginator::resolveCurrentPage('page');
+        $perPage = 10;
+        $currentItems = array_slice($data, ($currentPage - 1) * $perPage, $perPage);
+        $paginatedStoks = new LengthAwarePaginator($currentItems, count($data), $perPage, $currentPage, [
+            'path' => LengthAwarePaginator::resolveCurrentPath(),
+            'pageName' => 'page',
+        ]);
+
+        // Pertahankan query parameter lain di pagination
+        $paginatedStoks->appends($request->except('page'));
+
+        // =========================
+        // 📜 RIWAYAT (FILTER BARU 🔥 & PAGINATED)
         // =========================
         $historyQuery = StokHistory::with(['barang.kategori', 'cabang', 'user']);
 
@@ -206,7 +341,9 @@ class AdminController extends Controller
             });
         }
 
-        $histories = $historyQuery->latest()->limit(50)->get();
+        // Paginate histories with distinct pageName parameter so it doesn't collide with stock list page number
+        $histories = $historyQuery->latest()->paginate(15, ['*'], 'page_history');
+        $histories->appends($request->except('page_history'));
 
         // =========================
         // 📊 STATISTIK
@@ -216,7 +353,7 @@ class AdminController extends Controller
         $stokMenipis = Stok::where('stok', '<=', 5)->count();
 
         return view('admin.kelolaStok', [
-            'stoks' => $data,
+            'stoks' => $paginatedStoks,
             'barangs' => $barangs,
             'cabangs' => $cabangs,
             'histories' => $histories,

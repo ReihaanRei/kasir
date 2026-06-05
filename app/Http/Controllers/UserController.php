@@ -53,6 +53,6 @@ class UserController extends Controller
     public function logout()
     {
         session()->flush();
-        return redirect('/');
+        return redirect('/')->with('success', 'Logout berhasil, sampai jumpa kembali! 👋');
     }
 }

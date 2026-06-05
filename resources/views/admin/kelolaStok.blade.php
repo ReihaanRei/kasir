@@ -103,11 +103,11 @@
         </form>
     </div>
 
-    <!-- Tabel Daftar Stok dengan SCROLL -->
+    <!-- Tabel Daftar Stok dengan PAGINATION -->
     <div class="glass-card overflow-hidden mb-8">
-        <div class="overflow-x-auto max-h-[500px] overflow-y-auto">
+        <div class="overflow-x-auto border-b border-gray-100">
             <table class="min-w-full text-sm">
-                <thead class="bg-[#E63946]/5 border-b border-gray-200 sticky top-0 z-10">
+                <thead class="bg-[#E63946]/5 border-b border-gray-200">
                     <tr class="text-left text-gray-600 bg-white">
                         <th class="py-3 px-4">No</th>
                         <th class="py-3 px-4">Kategori</th>
@@ -122,7 +122,7 @@
                 <tbody>
                     @forelse($stoks as $index => $stok)
                         <tr class="border-b border-gray-100 hover:bg-white/40 transition group">
-                            <td class="py-3 px-4 text-gray-500 text-xs">{{ $index + 1 }}</td>
+                            <td class="py-3 px-4 text-gray-500 text-xs">{{ $index + $stoks->firstItem() }}</td>
                             <td class="py-3 px-4">
                                 <span class="px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-700">
                                     {{ $stok->barang->kategori->nama ?? '-' }}
@@ -182,7 +182,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center py-12">
+                            <td colspan="8" class="text-center py-12">
                                 <div class="flex flex-col items-center gap-3">
                                     <i class="fas fa-box-open text-5xl text-gray-300"></i>
                                     <p class="text-gray-400">Belum ada data stok</p>
@@ -192,6 +192,14 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+        <div class="px-4 py-3 bg-white border-t border-gray-100 flex flex-wrap justify-between items-center gap-2">
+            <span class="text-xs text-gray-500">
+                Menampilkan {{ $stoks->firstItem() ?? 0 }} - {{ $stoks->lastItem() ?? 0 }} dari {{ $stoks->total() }} stok
+            </span>
+            <div class="pagination-container">
+                {{ $stoks->links() }}
+            </div>
         </div>
     </div>
 
@@ -265,9 +273,9 @@
 
     <!-- Tabel Riwayat Mutasi Stok -->
     <div class="glass-card p-5">
-        <div class="overflow-x-auto max-h-96 overflow-y-auto">
+        <div class="overflow-x-auto border-b border-gray-100">
             <table class="min-w-full text-sm">
-                <thead class="bg-gray-100 sticky top-0">
+                <thead class="bg-gray-100">
                     <tr class="text-left text-gray-600 bg-white">
                         <th class="py-2 px-3">Waktu</th>
                         <th class="py-2 px-3">Kategori</th>
@@ -339,7 +347,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center py-12">
+                            <td colspan="8" class="text-center py-12">
                                 <div class="flex flex-col items-center gap-3">
                                     <i class="fas fa-history text-5xl text-gray-300"></i>
                                     <p class="text-gray-400">Belum ada riwayat perubahan stok</p>
@@ -349,6 +357,14 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+        <div class="px-4 py-3 bg-white border-t border-gray-100 flex flex-wrap justify-between items-center gap-2 mt-3">
+            <span class="text-xs text-gray-500">
+                Menampilkan {{ $histories->firstItem() ?? 0 }} - {{ $histories->lastItem() ?? 0 }} dari {{ $histories->total() }} riwayat
+            </span>
+            <div class="pagination-container">
+                {{ $histories->links() }}
+            </div>
         </div>
     </div>
 
