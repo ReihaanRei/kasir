@@ -147,10 +147,17 @@
                             </td>
                             <td class="py-3 px-4 text-center">
                                 <div class="flex items-center justify-center gap-2">
-                                    <button onclick='openModalEdit({{ $barang->id }}, "{{ addslashes($barang->nama) }}", {{ $barang->harga }}, {{ $barang->kategori_id ?? 'null' }})'
-                                        class="w-8 h-8 rounded-full bg-blue-50 text-blue-500 hover:bg-blue-500 hover:text-white transition flex items-center justify-center">
-                                        <i class="fas fa-edit text-sm"></i>
-                                    </button>
+                                     <button class="btn-edit-barang w-8 h-8 rounded-full bg-blue-50 text-blue-500 hover:bg-blue-500 hover:text-white transition flex items-center justify-center"
+                                         data-id="{{ $barang->id }}"
+                                         data-nama="{{ $barang->nama }}"
+                                         data-harga="{{ $barang->harga }}"
+                                         data-kategori_id="{{ $barang->kategori_id ?? 'null' }}"
+                                         data-is_mix="{{ $barang->is_mix ? 1 : 0 }}"
+                                         data-total_pcs="{{ $barang->total_pcs }}"
+                                         data-reseps="{{ json_encode($barang->reseps) }}"
+                                         data-gambar="{{ $barang->gambar ? asset('storage/' . $barang->gambar) : '' }}">
+                                         <i class="fas fa-edit text-sm"></i>
+                                     </button>
                                     <form action="{{ url('/adminKelolaBarang/delete/' . $barang->id) }}" method="POST" class="inline delete-form" onsubmit="return confirmDelete(event, '{{ addslashes($barang->nama) }}')">
                                         @csrf
                                         <button type="submit" class="w-8 h-8 rounded-full bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition flex items-center justify-center">
@@ -187,7 +194,7 @@
 
     <!-- Modal Form Tambah/Edit Barang (sama seperti sebelumnya, sudah termasuk kategori) -->
     <div id="modalBarang" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 modal-transition invisible opacity-0 p-4" style="transition: opacity 0.25s ease, visibility 0.25s;">
-        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl transform transition-all scale-95">
+        <div class="bg-white rounded-2xl w-full max-w-lg p-6 shadow-2xl transform transition-all scale-95 max-h-[95vh] overflow-y-auto">
             <div class="flex justify-between items-center mb-5">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-[#E63946]/10 flex items-center justify-center">
@@ -222,17 +229,70 @@
                             @endforeach
                         </select>
                     </div>
+                    
+                    <!-- Refactor: Recipe & Mix Settings -->
+                    <div>
+                        <label class="block text-gray-700 font-semibold mb-2">
+                            <i class="fas fa-sliders-h mr-2 text-[#E63946]"></i> Tipe Menu
+                        </label>
+                        <input type="checkbox" name="is_mix" id="isMix" class="hidden" value="1">
+                        <div class="grid grid-cols-2 gap-3">
+                            <!-- Button Standar -->
+                            <button type="button" id="btnTypeStandar" onclick="setMenuType(false)"
+                                class="flex flex-col items-center justify-center p-3.5 rounded-xl border-2 transition text-center cursor-pointer focus:outline-none select-none bg-white">
+                                <i class="fas fa-receipt text-xl mb-1.5 transition-colors"></i>
+                                <span class="text-xs font-bold text-gray-800 transition-colors">Menu Standar</span>
+                                <span class="text-[9px] text-gray-400 mt-0.5 leading-tight">Bahan dasar & jumlahnya tetap</span>
+                            </button>
+                            <!-- Button Mix -->
+                            <button type="button" id="btnTypeMix" onclick="setMenuType(true)"
+                                class="flex flex-col items-center justify-center p-3.5 rounded-xl border-2 transition text-center cursor-pointer focus:outline-none select-none bg-white">
+                                <i class="fas fa-random text-xl mb-1.5 transition-colors"></i>
+                                <span class="text-xs font-bold text-gray-800 transition-colors">Menu Mix (Kustom)</span>
+                                <span class="text-[9px] text-gray-400 mt-0.5 leading-tight">Kasir pilih kombinasi saat checkout</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="totalPcsWrapper">
+                        <label class="block text-gray-700 font-semibold mb-2"><i class="fas fa-cubes mr-2 text-[#E63946]"></i> Total Pcs per Porsi</label>
+                        <input type="number" name="total_pcs" id="totalPcs" class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition" value="0" min="0">
+                    </div>
+                    <div id="recipeSection" class="border border-gray-200 rounded-xl p-3 bg-gray-50/50">
+                        <label class="block text-gray-700 font-semibold mb-2"><i class="fas fa-receipt mr-2 text-[#E63946]"></i> Komposisi Resep</label>
+                        <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                            @forelse($produkProduksis as $prod)
+                                <div class="resep-row-container flex items-center justify-between bg-white px-3 py-2.5 rounded-xl border border-gray-100 transition-all">
+                                    <label class="flex items-center gap-2.5 text-sm font-semibold text-gray-700 cursor-pointer select-none">
+                                        <input type="checkbox" name="reseps_enabled[{{ $prod->id }}]" value="1" data-prod-id="{{ $prod->id }}" class="resep-enabled-checkbox rounded border-gray-300 text-[#E63946] focus:ring-[#E63946]">
+                                        <span>{{ $prod->nama }}</span>
+                                    </label>
+                                    <div class="flex items-center gap-2 qty-wrapper">
+                                        <input type="hidden" name="produk_produksi_ids[]" value="{{ $prod->id }}">
+                                        <input type="number" name="jumlahs[{{ $prod->id }}]" data-prod-id="{{ $prod->id }}" class="resep-qty-input w-20 border border-gray-300 rounded-lg px-2 py-1 text-center text-sm outline-none focus:border-[#E63946]" value="0" min="0">
+                                        <span class="text-xs text-gray-400">pcs</span>
+                                    </div>
+                                </div>
+                            @empty
+                                <div class="text-xs text-gray-400 text-center py-2">Belum ada produk produksi</div>
+                            @endforelse
+                        </div>
+                    </div>
                     <div>
                         <label class="block text-gray-700 font-semibold mb-2"><i class="fas fa-image mr-2 text-[#E63946]"></i> Gambar Produk</label>
                         <div class="relative">
                             <input type="file" name="gambar" id="gambarInput" accept="image/*" class="hidden">
+                            <input type="hidden" name="remove_gambar" id="removeGambarInput" value="0">
                             <div id="gambarPreview" class="w-32 h-32 rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center cursor-pointer hover:border-[#E63946] transition group">
                                 <i class="fas fa-cloud-upload-alt text-3xl text-gray-400 group-hover:text-[#E63946]"></i>
                                 <span class="text-xs text-gray-400 mt-1 group-hover:text-[#E63946]">Upload Gambar</span>
                             </div>
-                            <div id="gambarPreviewImage" class="hidden relative w-32 h-32 rounded-xl overflow-hidden border border-gray-200">
+                            <div id="gambarPreviewImage" class="hidden relative w-32 h-32 rounded-xl overflow-hidden border border-gray-200 cursor-pointer group">
                                 <img id="previewImg" class="w-full h-full object-cover">
-                                <button type="button" id="removeImage" class="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 text-xs flex items-center justify-center hover:bg-red-600">×</button>
+                                <div class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition duration-200">
+                                    <span class="text-white text-xs font-medium"><i class="fas fa-edit mr-1"></i> Ubah</span>
+                                </div>
+                                <button type="button" id="removeImage" class="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 text-xs flex items-center justify-center hover:bg-red-600 z-10">×</button>
                             </div>
                             <div id="uploadLoading" class="hidden absolute inset-0 bg-white/80 rounded-xl flex items-center justify-center">
                                 <div class="loading-dots"></div>
@@ -325,30 +385,172 @@
         const previewImg = document.getElementById('previewImg');
         const removeImageBtn = document.getElementById('removeImage');
 
+        const isMixCheckbox = document.getElementById('isMix');
+        const totalPcsWrapper = document.getElementById('totalPcsWrapper');
+        const totalPcsInput = document.getElementById('totalPcs');
+
+        window.setMenuType = function(isMix) {
+            if (isMixCheckbox) {
+                isMixCheckbox.checked = isMix;
+                const event = new Event('change');
+                isMixCheckbox.dispatchEvent(event);
+            }
+        };
+
+        function updateRecipeFormState() {
+            const isMix = isMixCheckbox ? isMixCheckbox.checked : false;
+            
+            const btnStandar = document.getElementById('btnTypeStandar');
+            const btnMix = document.getElementById('btnTypeMix');
+            
+            if (isMix) {
+                if (btnMix) {
+                    btnMix.classList.add('border-[#E63946]', 'bg-red-50/10');
+                    btnMix.querySelector('i').classList.add('text-[#E63946]');
+                    btnMix.querySelector('span').classList.add('text-[#E63946]');
+                }
+                if (btnStandar) {
+                    btnStandar.classList.remove('border-[#E63946]', 'bg-red-50/10');
+                    btnStandar.querySelector('i').classList.remove('text-[#E63946]');
+                    btnStandar.querySelector('span').classList.remove('text-[#E63946]');
+                    btnStandar.classList.add('border-gray-200');
+                }
+                if (totalPcsWrapper) totalPcsWrapper.classList.remove('hidden');
+            } else {
+                if (btnStandar) {
+                    btnStandar.classList.add('border-[#E63946]', 'bg-red-50/10');
+                    btnStandar.querySelector('i').classList.add('text-[#E63946]');
+                    btnStandar.querySelector('span').classList.add('text-[#E63946]');
+                }
+                if (btnMix) {
+                    btnMix.classList.remove('border-[#E63946]', 'bg-red-50/10');
+                    btnMix.querySelector('i').classList.remove('text-[#E63946]');
+                    btnMix.querySelector('span').classList.remove('text-[#E63946]');
+                    btnMix.classList.add('border-gray-200');
+                }
+                if (totalPcsWrapper) totalPcsWrapper.classList.add('hidden');
+            }
+
+            document.querySelectorAll('.resep-enabled-checkbox').forEach(cb => {
+                const prodId = cb.dataset.prodId;
+                const qtyInput = document.querySelector(`.resep-qty-input[data-prod-id="${prodId}"]`);
+                if (!qtyInput) return;
+                const qtyWrapper = qtyInput.closest('.qty-wrapper');
+                const row = cb.closest('.resep-row-container');
+                
+                if (isMix) {
+                    if (qtyWrapper) qtyWrapper.style.display = 'none';
+                    qtyInput.disabled = true;
+                    qtyInput.value = 0;
+                    
+                    if (row) {
+                        if (cb.checked) {
+                            row.classList.add('border-red-200', 'bg-red-50/5');
+                            row.classList.remove('border-gray-100');
+                        } else {
+                            row.classList.remove('border-red-200', 'bg-red-50/5');
+                            row.classList.add('border-gray-100');
+                        }
+                    }
+                } else {
+                    if (qtyWrapper) qtyWrapper.style.display = 'flex';
+                    if (cb.checked) {
+                        qtyInput.disabled = false;
+                        qtyInput.classList.remove('bg-gray-100', 'text-gray-400');
+                        if (row) {
+                            row.classList.add('border-red-200', 'bg-red-50/5');
+                            row.classList.remove('border-gray-100');
+                        }
+                    } else {
+                        qtyInput.disabled = true;
+                        qtyInput.value = 0;
+                        qtyInput.classList.add('bg-gray-100', 'text-gray-400');
+                        if (row) {
+                            row.classList.remove('border-red-200', 'bg-red-50/5');
+                            row.classList.add('border-gray-100');
+                        }
+                    }
+                }
+            });
+        }
+
+        if (isMixCheckbox) {
+            isMixCheckbox.addEventListener('change', updateRecipeFormState);
+        }
+
+        document.querySelectorAll('.resep-enabled-checkbox').forEach(cb => {
+            cb.addEventListener('change', updateRecipeFormState);
+        });
+
         function openModalAdd() {
             modalTitle.innerText = 'Tambah Barang';
             editIdInput.value = '';
             namaInput.value = '';
             hargaInput.value = '';
             kategoriSelect.value = '';
+            if (isMixCheckbox) isMixCheckbox.checked = false;
+            if (totalPcsInput) totalPcsInput.value = 0;
+            
+            document.querySelectorAll('.resep-enabled-checkbox').forEach(cb => {
+                cb.checked = false;
+            });
+            document.querySelectorAll('.resep-qty-input').forEach(input => {
+                input.value = 0;
+            });
+            
+            updateRecipeFormState();
+
             form.action = '{{ url('/adminKelolaBarang/store') }}';
             gambarPreview.classList.remove('hidden');
             gambarPreviewImage.classList.add('hidden');
             gambarInput.value = '';
+            previewImg.src = '';
+            const removeGambarInput = document.getElementById('removeGambarInput');
+            if (removeGambarInput) removeGambarInput.value = '0';
             modal.classList.remove('invisible', 'opacity-0');
             modal.classList.add('visible', 'opacity-100');
             document.body.style.overflow = 'hidden';
         }
 
-        function openModalEdit(id, nama, harga, kategori_id) {
+        function openModalEdit(id, nama, harga, kategori_id, is_mix, total_pcs, reseps, gambarUrl) {
             modalTitle.innerText = 'Edit Barang';
             editIdInput.value = id;
             namaInput.value = nama;
             hargaInput.value = harga;
             kategoriSelect.value = kategori_id;
+            
+            if (isMixCheckbox) isMixCheckbox.checked = (is_mix === 1 || is_mix === true);
+            if (totalPcsInput) totalPcsInput.value = total_pcs || 0;
+
+            document.querySelectorAll('.resep-enabled-checkbox').forEach(cb => cb.checked = false);
+            document.querySelectorAll('.resep-qty-input').forEach(input => input.value = 0);
+
+            if (reseps && reseps.length > 0) {
+                reseps.forEach(r => {
+                    const cb = document.querySelector(`.resep-enabled-checkbox[data-prod-id="${r.produk_produksi_id}"]`);
+                    const input = document.querySelector(`.resep-qty-input[data-prod-id="${r.produk_produksi_id}"]`);
+                    if (cb) cb.checked = true;
+                    if (input) input.value = r.jumlah || 0;
+                });
+            }
+
+            updateRecipeFormState();
+
             form.action = '{{ url('/adminKelolaBarang/update') }}';
-            gambarPreview.classList.remove('hidden');
-            gambarPreviewImage.classList.add('hidden');
+            
+            const removeGambarInput = document.getElementById('removeGambarInput');
+            if (removeGambarInput) removeGambarInput.value = '0';
+
+            if (gambarUrl) {
+                previewImg.src = gambarUrl;
+                gambarPreview.classList.add('hidden');
+                gambarPreviewImage.classList.remove('hidden');
+            } else {
+                gambarPreview.classList.remove('hidden');
+                gambarPreviewImage.classList.add('hidden');
+                previewImg.src = '';
+            }
+            
             modal.classList.remove('invisible', 'opacity-0');
             modal.classList.add('visible', 'opacity-100');
             document.body.style.overflow = 'hidden';
@@ -361,6 +563,7 @@
         }
 
         if (gambarPreview) gambarPreview.addEventListener('click', () => gambarInput.click());
+        if (gambarPreviewImage) gambarPreviewImage.addEventListener('click', () => gambarInput.click());
         if (gambarInput) {
             gambarInput.addEventListener('change', (e) => {
                 if (e.target.files && e.target.files[0]) {
@@ -371,6 +574,8 @@
                             previewImg.src = ev.target.result;
                             gambarPreview.classList.add('hidden');
                             gambarPreviewImage.classList.remove('hidden');
+                            const removeGambarInput = document.getElementById('removeGambarInput');
+                            if (removeGambarInput) removeGambarInput.value = '0';
                             hideUploadLoading();
                         }, 500);
                     };
@@ -378,16 +583,72 @@
                 }
             });
         }
-        if (removeImageBtn) removeImageBtn.addEventListener('click', () => {
+        if (removeImageBtn) removeImageBtn.addEventListener('click', (e) => {
+            e.stopPropagation(); // Prevent opening file chooser
             gambarInput.value = '';
             gambarPreview.classList.remove('hidden');
             gambarPreviewImage.classList.add('hidden');
+            previewImg.src = '';
+            const removeGambarInput = document.getElementById('removeGambarInput');
+            if (removeGambarInput) removeGambarInput.value = '1';
+        });
+
+        // Bind Edit buttons
+        document.addEventListener('click', function(e) {
+            const btn = e.target.closest('.btn-edit-barang');
+            if (btn) {
+                const id = btn.dataset.id;
+                const nama = btn.dataset.nama;
+                const harga = btn.dataset.harga;
+                const kategori_id = btn.dataset.kategori_id;
+                const is_mix = parseInt(btn.dataset.is_mix);
+                const total_pcs = parseInt(btn.dataset.total_pcs);
+                const reseps = JSON.parse(btn.dataset.reseps || '[]');
+                const gambar = btn.dataset.gambar;
+                
+                openModalEdit(id, nama, harga, kategori_id, is_mix, total_pcs, reseps, gambar);
+            }
         });
 
         form.addEventListener('submit', function(e) {
             if (!namaInput.value.trim()) { e.preventDefault(); showToast('Nama barang harus diisi', true); return; }
             if (!hargaInput.value || parseInt(hargaInput.value) <= 0) { e.preventDefault(); showToast('Harga harus diisi dengan angka yang valid', true); return; }
             if (!kategoriSelect.value) { e.preventDefault(); showToast('Kategori harus dipilih', true); return; }
+            
+            // Validate Recipe
+            const isMix = isMixCheckbox ? isMixCheckbox.checked : false;
+            if (isMix) {
+                const totalPcs = parseInt(totalPcsInput.value || 0);
+                if (totalPcs <= 0) {
+                    e.preventDefault();
+                    showToast('Untuk menu mix, total pcs per porsi harus diisi (> 0)', true);
+                    return;
+                }
+                
+                // Must select at least one option
+                const checkedOptions = document.querySelectorAll('.resep-enabled-checkbox:checked');
+                if (checkedOptions.length === 0) {
+                    e.preventDefault();
+                    showToast('Untuk menu mix, pilih minimal satu produk opsi resep', true);
+                    return;
+                }
+            } else {
+                // For standard menu, check if at least one checkbox is checked and has quantity > 0
+                const checkedOptions = document.querySelectorAll('.resep-enabled-checkbox:checked');
+                let valid = false;
+                checkedOptions.forEach(cb => {
+                    const qtyInput = document.querySelector(`.resep-qty-input[data-prod-id="${cb.dataset.prodId}"]`);
+                    if (qtyInput && parseInt(qtyInput.value) > 0) {
+                        valid = true;
+                    }
+                });
+                if (!valid) {
+                    e.preventDefault();
+                    showToast('Untuk menu standar, isi minimal satu kuantitas produk resep (> 0)', true);
+                    return;
+                }
+            }
+            
             showGlobalLoading(modalTitle.innerText === 'Tambah Barang' ? 'Menambahkan barang...' : 'Menyimpan perubahan...');
             setButtonLoading(submitBtn, true);
         });

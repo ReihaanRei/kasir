@@ -43,7 +43,13 @@ Route::post('/adminKelolaBarang/kategori/store', [AdminController::class, 'store
 Route::post('/adminKelolaBarang/kategori/delete/{id}', [AdminController::class, 'deleteKategori']);
 
 Route::post('/adminKelolaStok/store', [AdminController::class, 'storeStok']);
+Route::post('/adminKelolaStok/weeklyProduction', [AdminController::class, 'weeklyProduction']);
 Route::post('/adminKelolaStok/clearHistory', [AdminController::class, 'clearHistory']);
+
+Route::get('/adminKelolaBahan', [AdminController::class, 'bahan']);
+Route::post('/adminKelolaBahan/store', [AdminController::class, 'storeBahanBaku']);
+Route::post('/adminKelolaBahan/update', [AdminController::class, 'updateBahanBaku']);
+Route::post('/adminKelolaBahan/delete/{id}', [AdminController::class, 'deleteBahanBaku']);
 
 Route::get('/admin/laporan/export', [AdminController::class, 'exportCsv']);
 

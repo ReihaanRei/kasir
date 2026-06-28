@@ -6,19 +6,22 @@ use Illuminate\Database\Eloquent\Model;
 
 class StokHistory extends Model
 {
+    protected $table = 'stok_histories';
+
     protected $fillable = [
-        'barang_id',
+        'produk_produksi_id',
         'cabang_id',
         'user_id',
         'aksi',
         'jumlah',
         'stok_sebelum',
         'stok_sesudah',
+        'keterangan',
     ];
 
-    public function barang()
+    public function produkProduksi()
     {
-        return $this->belongsTo(Barang::class);
+        return $this->belongsTo(ProdukProduksi::class, 'produk_produksi_id');
     }
 
     public function cabang()

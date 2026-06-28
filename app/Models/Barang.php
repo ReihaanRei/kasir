@@ -8,10 +8,12 @@ class Barang extends Model
 {
     protected $table = 'barangs';
 
-    protected $fillable = ['nama', 'harga', 'gambar', 'kategori_id'];
+    protected $fillable = ['nama', 'harga', 'gambar', 'kategori_id', 'is_mix', 'total_pcs'];
 
     protected $casts = [
         'harga' => 'integer',
+        'is_mix' => 'boolean',
+        'total_pcs' => 'integer',
     ];
 
     // FORMAT HARGA
@@ -43,5 +45,10 @@ class Barang extends Model
     public function kategori()
     {
         return $this->belongsTo(Kategori::class);
+    }
+
+    public function reseps()
+    {
+        return $this->hasMany(Resep::class, 'barang_id');
     }
 }

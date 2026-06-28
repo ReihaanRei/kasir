@@ -26,4 +26,9 @@ class DetailTransaksi extends Model
     {
         return $this->belongsTo(Barang::class, 'barang_id');
     }
+
+    public function komposisis()
+    {
+        return $this->hasMany(DetailTransaksiKomposisi::class, 'detail_transaksi_id');
+    }
 }

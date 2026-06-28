@@ -126,36 +126,80 @@
         </div>
     </div>
 
-    <!-- Tabel Detail Transaksi dengan Scroll -->
-    <div class="glass-card p-5">
-        <div class="flex justify-between items-center mb-4 flex-wrap gap-2">
-            <h3 class="font-bold text-gray-700"><i class="fas fa-table-list text-[#E63946] mr-2"></i> Detail Transaksi</h3>
-            <div class="relative">
-                <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
-                <input type="text" id="searchTransaksi" placeholder="Cari ID atau kasir..."
-                    class="pl-10 pr-4 py-1.5 rounded-full border border-gray-300 text-sm focus:ring-2 focus:ring-[#E63946]/20 focus:border-[#E63946] outline-none">
+    <!-- Tabs Laporan -->
+    <div class="flex border-b border-gray-200 mb-6">
+        <button onclick="switchTab('menu')" id="tabMenu" class="px-5 py-2.5 font-bold text-sm text-[#E63946] border-b-2 border-[#E63946] focus:outline-none transition cursor-pointer">
+            📦 Laporan Penjualan (Menu)
+        </button>
+        <button onclick="switchTab('bahan')" id="tabBahan" class="px-5 py-2.5 font-bold text-sm text-gray-500 hover:text-gray-700 focus:outline-none transition cursor-pointer">
+            🌽 Laporan Penggunaan Bahan (Produk Produksi)
+        </button>
+    </div>
+
+    <!-- Section Laporan Penjualan Menu -->
+    <div id="sectionMenu">
+        <!-- Tabel Detail Transaksi dengan Scroll -->
+        <div class="glass-card p-5">
+            <div class="flex justify-between items-center mb-4 flex-wrap gap-2">
+                <h3 class="font-bold text-gray-700"><i class="fas fa-table-list text-[#E63946] mr-2"></i> Detail Transaksi</h3>
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                    <input type="text" id="searchTransaksi" placeholder="Cari ID atau kasir..."
+                        class="pl-10 pr-4 py-1.5 rounded-full border border-gray-300 text-sm focus:ring-2 focus:ring-[#E63946]/20 focus:border-[#E63946] outline-none">
+                </div>
+            </div>
+            <div class="overflow-x-auto border border-gray-100 rounded-lg">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-[#E63946]/5 border-b border-gray-200">
+                        <tr class="text-left text-gray-600">
+                            <th class="py-3 px-4">ID</th>
+                            <th class="py-3 px-4">Tanggal</th>
+                            <th class="py-3 px-4">Kasir</th>
+                            <th class="py-3 px-4">Cabang</th>
+                            <th class="py-3 px-4">Total</th>
+                            <th class="py-3 px-4">Item</th>
+                            <th class="py-3 px-4 text-center">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableTransaksi"></tbody>
+                </table>
+            </div>
+            <div id="paginationControls" class="px-4 py-3 bg-white border-t border-gray-100 flex flex-wrap justify-between items-center gap-2 mt-3"></div>
+            <div id="emptyTransaksi" class="text-center py-8 text-gray-400 hidden">
+                <i class="fas fa-box-open text-3xl mb-2"></i>
+                <p>Tidak ada transaksi dalam periode ini</p>
             </div>
         </div>
-        <div class="overflow-x-auto border border-gray-100 rounded-lg">
-            <table class="min-w-full text-sm">
-                <thead class="bg-[#E63946]/5 border-b border-gray-200">
-                    <tr class="text-left text-gray-600">
-                        <th class="py-3 px-4">ID</th>
-                        <th class="py-3 px-4">Tanggal</th>
-                        <th class="py-3 px-4">Kasir</th>
-                        <th class="py-3 px-4">Cabang</th>
-                        <th class="py-3 px-4">Total</th>
-                        <th class="py-3 px-4">Item</th>
-                        <th class="py-3 px-4 text-center">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody id="tableTransaksi"></tbody>
-            </table>
-        </div>
-        <div id="paginationControls" class="px-4 py-3 bg-white border-t border-gray-100 flex flex-wrap justify-between items-center gap-2 mt-3"></div>
-        <div id="emptyTransaksi" class="text-center py-8 text-gray-400 hidden">
-            <i class="fas fa-box-open text-3xl mb-2"></i>
-            <p>Tidak ada transaksi dalam periode ini</p>
+    </div>
+
+    <!-- Section Laporan Penggunaan Bahan -->
+    <div id="sectionBahan" class="hidden">
+        <div class="glass-card p-5">
+            <div class="flex justify-between items-center mb-4 flex-wrap gap-2">
+                <h3 class="font-bold text-gray-700"><i class="fas fa-cookie-bite text-blue-500 mr-2"></i> Penggunaan Bahan (Produk Produksi)</h3>
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                    <input type="text" id="searchBahan" placeholder="Cari nama bahan..."
+                        class="pl-10 pr-4 py-1.5 rounded-full border border-gray-300 text-sm focus:ring-2 focus:ring-blue-550/20 focus:border-blue-500 outline-none">
+                </div>
+            </div>
+            <div class="overflow-x-auto border border-gray-100 rounded-lg">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-blue-50 border-b border-gray-200">
+                        <tr class="text-left text-gray-600">
+                            <th class="py-3 px-4">No</th>
+                            <th class="py-3 px-4">Kategori</th>
+                            <th class="py-3 px-4">Nama Bahan</th>
+                            <th class="py-3 px-4 text-right">Total Terpakai (pcs)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBahan"></tbody>
+                </table>
+            </div>
+            <div id="emptyBahan" class="text-center py-8 text-gray-400 hidden">
+                <i class="fas fa-box-open text-3xl mb-2"></i>
+                <p>Tidak ada data penggunaan bahan</p>
+            </div>
         </div>
     </div>
 
@@ -258,6 +302,7 @@
     <script>
         // Data dari controller
         const transaksiData = @json($transaksis);
+        const bahanData = @json($laporanKomposisi);
         let salesChart = null;
         let currentPage = 1;
         const itemsPerPage = 10;
@@ -673,6 +718,64 @@
 
         initFilter();
         updateUI();
+        updateBahanUI();
         window.addEventListener('pageshow', () => hideLoading());
+
+        // =========================
+        // BAHAN / KONSUMSI LOGIC
+        // =========================
+        function updateBahanUI() {
+            const searchTerm = document.getElementById('searchBahan').value.toLowerCase();
+            let displayData = bahanData;
+            if (searchTerm) {
+                displayData = bahanData.filter(b => b.nama.toLowerCase().includes(searchTerm) || b.kategori.toLowerCase().includes(searchTerm));
+            }
+
+            const tbody = document.getElementById('tableBahan');
+            const emptyMsg = document.getElementById('emptyBahan');
+
+            if (displayData.length === 0) {
+                tbody.innerHTML = '';
+                emptyMsg.classList.remove('hidden');
+            } else {
+                emptyMsg.classList.add('hidden');
+                tbody.innerHTML = displayData.map((b, index) => `
+                    <tr class="border-b border-gray-100 hover:bg-white/40 transition duration-150">
+                        <td class="py-3 px-4 text-gray-500 text-xs">${index + 1}</td>
+                        <td class="py-3 px-4">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
+                                ${b.kategori}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 font-semibold text-gray-700">${b.nama}</td>
+                        <td class="py-3 px-4 font-bold text-gray-800 text-right">${b.total_pcs.toLocaleString('id-ID')} pcs</td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        document.getElementById('searchBahan').oninput = () => {
+            updateBahanUI();
+        };
+
+        window.switchTab = function(type) {
+            const tabMenu = document.getElementById('tabMenu');
+            const tabBahan = document.getElementById('tabBahan');
+            const sectionMenu = document.getElementById('sectionMenu');
+            const sectionBahan = document.getElementById('sectionBahan');
+
+            if (type === 'menu') {
+                tabMenu.className = "px-5 py-2.5 font-bold text-sm text-[#E63946] border-b-2 border-[#E63946] focus:outline-none transition cursor-pointer";
+                tabBahan.className = "px-5 py-2.5 font-bold text-sm text-gray-500 hover:text-gray-750 focus:outline-none transition cursor-pointer";
+                sectionMenu.classList.remove('hidden');
+                sectionBahan.classList.add('hidden');
+            } else {
+                tabBahan.className = "px-5 py-2.5 font-bold text-sm text-[#E63946] border-b-2 border-[#E63946] focus:outline-none transition cursor-pointer";
+                tabMenu.className = "px-5 py-2.5 font-bold text-sm text-gray-500 hover:text-gray-750 focus:outline-none transition cursor-pointer";
+                sectionMenu.classList.add('hidden');
+                sectionBahan.classList.remove('hidden');
+                updateBahanUI();
+            }
+        }
     </script>
 @endsection

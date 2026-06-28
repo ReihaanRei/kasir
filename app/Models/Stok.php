@@ -6,15 +6,17 @@ use Illuminate\Database\Eloquent\Model;
 
 class Stok extends Model
 {
+    protected $table = 'stoks';
+
     protected $fillable = [
-        'barang_id',
+        'produk_produksi_id',
         'cabang_id',
         'stok'
     ];
 
-    public function barang()
+    public function produkProduksi()
     {
-        return $this->belongsTo(Barang::class);
+        return $this->belongsTo(ProdukProduksi::class, 'produk_produksi_id');
     }
 
     public function cabang()

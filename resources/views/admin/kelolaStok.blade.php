@@ -9,9 +9,15 @@
             <h2 class="text-2xl md:text-3xl font-bold text-gray-800">📦 Kelola Stok</h2>
             <p class="text-gray-500">Pantau dan atur stok barang per cabang</p>
         </div>
-        <div class="mt-3 md:mt-0 text-sm bg-yellow-100 px-3 py-1.5 rounded-full text-yellow-700 flex items-center gap-2">
-            <i class="fas fa-bell animate-pulse"></i>
-            Stok menipis: <span class="font-bold">{{ $stokMenipis }}</span> barang
+        <div class="flex items-center gap-3 flex-wrap">
+            <button id="btnWeeklyProduction" onclick="openWeeklyProductionModal()"
+                class="bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 px-6 rounded-full shadow-md flex items-center gap-2 transition-all btn-hover mt-3 md:mt-0">
+                <i class="fas fa-industry"></i> Produksi Mingguan
+            </button>
+            <div class="mt-3 md:mt-0 text-sm bg-yellow-100 px-3 py-1.5 rounded-full text-yellow-700 flex items-center gap-2">
+                <i class="fas fa-bell animate-pulse"></i>
+                Stok menipis: <span class="font-bold">{{ $stokMenipis }}</span> barang
+            </div>
         </div>
     </div>
 
@@ -22,8 +28,8 @@
                 <i class="fas fa-boxes text-2xl text-[#E63946]"></i>
             </div>
             <div>
-                <p class="text-gray-500 text-sm">Total Barang</p>
-                <p class="text-2xl font-bold text-gray-800">{{ $totalBarang }}</p>
+                <p class="text-gray-500 text-sm">Total Produk Produksi</p>
+                <p class="text-2xl font-bold text-gray-800">{{ $totalProduk }}</p>
             </div>
         </div>
         <div class="glass-card p-4 flex items-center gap-3 hover:shadow-lg transition">
@@ -108,11 +114,10 @@
         <div class="overflow-x-auto border-b border-gray-100">
             <table class="min-w-full text-sm">
                 <thead class="bg-[#E63946]/5 border-b border-gray-200">
-                    <tr class="text-left text-gray-600 bg-white">
+                    <tr class="text-left text-gray-650 bg-white">
                         <th class="py-3 px-4">No</th>
                         <th class="py-3 px-4">Kategori</th>
-                        <th class="py-3 px-4">Nama Barang</th>
-                        <th class="py-3 px-4">Harga</th>
+                        <th class="py-3 px-4">Nama Produk Produksi</th>
                         <th class="py-3 px-4">Cabang</th>
                         <th class="py-3 px-4">Stok</th>
                         <th class="py-3 px-4">Status</th>
@@ -125,7 +130,7 @@
                             <td class="py-3 px-4 text-gray-500 text-xs">{{ $index + $stoks->firstItem() }}</td>
                             <td class="py-3 px-4">
                                 <span class="px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-700">
-                                    {{ $stok->barang->kategori->nama ?? '-' }}
+                                    {{ $stok->produk->kategori->nama ?? '-' }}
                                 </span>
                             </td>
                             <td class="py-3 px-4">
@@ -133,11 +138,8 @@
                                     <div class="w-8 h-8 rounded-full bg-[#FFF3E6] flex items-center justify-center">
                                         <i class="fas fa-box text-[#E63946] text-xs"></i>
                                     </div>
-                                    <span class="font-semibold text-gray-800">{{ $stok->barang->nama }}</span>
+                                    <span class="font-semibold text-gray-800">{{ $stok->produk->nama }}</span>
                                 </div>
-                            </td>
-                            <td class="py-3 px-4 font-medium text-gray-700">
-                                Rp {{ number_format($stok->barang->harga, 0, ',', '.') }}
                             </td>
                             <td class="py-3 px-4">
                                 <span class="flex items-center gap-1 text-sm">
@@ -174,7 +176,7 @@
                             </td>
                             <td class="py-3 px-4 text-center">
                                 <button
-                                    onclick='openStockModal({{ $stok->barang_id }}, {{ $stok->cabang_id }}, "{{ addslashes($stok->barang->kategori->nama) }}", "{{ addslashes($stok->barang->nama) }}", "{{ addslashes($stok->cabang->nama) }}", {{ $stok->stok }})'
+                                    onclick='openStockModal({{ $stok->produk_produksi_id }}, {{ $stok->cabang_id }}, "{{ addslashes($stok->produk->kategori->nama ?? "-") }}", "{{ addslashes($stok->produk->nama) }}", "{{ addslashes($stok->cabang->nama) }}", {{ $stok->stok }})'
                                     class="px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs transition flex items-center gap-1 mx-auto">
                                     <i class="fas fa-edit"></i> Atur Stok
                                 </button>
@@ -295,7 +297,7 @@
                             </td>
                             <td class="py-2 px-3">
                                 <span class="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                                    {{ $h->barang->kategori->nama ?? '-' }}
+                                    {{ $h->produkProduksi->kategori->nama ?? '-' }}
                                 </span>
                             </td>
                             <td class="py-2 px-3">
@@ -304,7 +306,7 @@
                                         <i class="fas fa-box text-[#E63946] text-[10px]"></i>
                                     </div>
                                     <span class="font-semibold text-gray-800">
-                                        {{ $h->barang->nama }}
+                                        {{ $h->produkProduksi->nama }}
                                     </span>
                                 </div>
                             </td>
@@ -386,6 +388,68 @@
                 </button>
             </div>
             <div id="modalContent"></div>
+        </div>
+    </div>
+
+    <!-- Modal Produksi Mingguan -->
+    <div id="weeklyProductionModal"
+        class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 modal-transition invisible opacity-0 p-4"
+        style="transition: opacity 0.25s ease, visibility 0.25s;">
+        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl transform transition-all scale-95">
+            <div class="flex justify-between items-center mb-5">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-green-150 flex items-center justify-center bg-green-100">
+                        <i class="fas fa-industry text-green-600"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-800">Produksi Mingguan</h3>
+                </div>
+                <button onclick="closeWeeklyProductionModal()"
+                    class="text-gray-400 hover:text-gray-600 transition w-8 h-8 rounded-full hover:bg-gray-100">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <form method="POST" action="{{ url('/adminKelolaStok/weeklyProduction') }}" id="weeklyProductionForm">
+                @csrf
+                <div class="space-y-4">
+                    <div>
+                         <label class="block text-gray-700 font-semibold mb-2">
+                             <i class="fas fa-store mr-2 text-[#E63946]"></i> Distribusi ke Cabang
+                         </label>
+                         <select name="cabang_id" class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition">
+                             <option value="all">🌐 Semua Cabang (Distribusi Merata)</option>
+                             @foreach ($cabangs as $cabang)
+                                 <option value="{{ $cabang->id }}">{{ $cabang->nama }}</option>
+                             @endforeach
+                         </select>
+                    </div>
+                    
+                    <div class="border-t border-gray-100 pt-3">
+                         <label class="block text-gray-700 font-semibold mb-2">
+                             <i class="fas fa-cubes mr-2 text-[#E63946]"></i> Jumlah Tambahan Produksi (pcs)
+                         </label>
+                         <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                             @foreach($produkProduksis as $prod)
+                                 <div class="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-gray-100">
+                                     <span class="text-sm font-medium text-gray-700">{{ $prod->nama }}</span>
+                                     <input type="number" name="produksi[{{ $prod->id }}]" class="w-24 border border-gray-300 rounded-lg px-2 py-1 text-center text-sm focus:border-green-550 outline-none" value="0" min="0">
+                                 </div>
+                             @endforeach
+                         </div>
+                    </div>
+                </div>
+                
+                <div class="flex gap-3 justify-end mt-6 pt-4 border-t border-gray-100">
+                     <button type="button" onclick="closeWeeklyProductionModal()" 
+                         class="px-5 py-2 border border-gray-300 rounded-full text-gray-600 hover:bg-gray-100 transition font-medium">
+                         Batal
+                     </button>
+                     <button type="submit" 
+                         class="px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-full font-semibold transition flex items-center gap-2">
+                         <i class="fas fa-industry"></i> Tambah Hasil Produksi
+                     </button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -551,13 +615,13 @@
         const modalTitle = document.getElementById('modalTitle');
         const modalContent = document.getElementById('modalContent');
 
-        function openStockModal(barangId, cabangId, kategori, nama, cabang, stokSekarang) {
+        function openStockModal(produkProduksiId, cabangId, kategori, nama, cabang, stokSekarang) {
             modalTitle.innerText = `Atur Stok - ${kategori} ${nama} (${cabang})`;
 
             modalContent.innerHTML = `
             <form method="POST" action="{{ url('/adminKelolaStok/store') }}" id="stokForm">
                 @csrf
-                <input type="hidden" name="barang_id" value="${barangId}">
+                <input type="hidden" name="produk_produksi_id" value="${produkProduksiId}">
                 <input type="hidden" name="cabang_id" value="${cabangId}">
                 
                 <div class="space-y-4">
@@ -643,10 +707,32 @@
             document.body.style.overflow = '';
         }
 
+        const weeklyProductionModal = document.getElementById('weeklyProductionModal');
+
+        function openWeeklyProductionModal() {
+            weeklyProductionModal.classList.remove('invisible', 'opacity-0');
+            weeklyProductionModal.classList.add('visible', 'opacity-100');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeWeeklyProductionModal() {
+            weeklyProductionModal.classList.add('invisible', 'opacity-0');
+            weeklyProductionModal.classList.remove('visible', 'opacity-100');
+            document.body.style.overflow = '';
+        }
+
         document.getElementById('closeModalBtn').addEventListener('click', closeModal);
         window.addEventListener('click', (e) => {
             if (e.target === modal) closeModal();
+            if (e.target === weeklyProductionModal) closeWeeklyProductionModal();
         });
+
+        const weeklyProductionForm = document.getElementById('weeklyProductionForm');
+        if (weeklyProductionForm) {
+            weeklyProductionForm.addEventListener('submit', function() {
+                showGlobalLoading('Memproses produksi mingguan...');
+            });
+        }
 
         // =========================
         // LOADING UNTUK FILTER & PENCARIAN

@@ -9,6 +9,8 @@ use App\Models\Cabang;
 use App\Models\User;
 use App\Models\Transaksi;
 use App\Models\DetailTransaksi;
+use App\Models\DetailTransaksiKomposisi;
+use App\Models\ProdukProduksi;
 use App\Models\Stok;
 use App\Models\StokHistory;
 
@@ -19,13 +21,24 @@ class KasirController extends Controller
         // ambil cabang dari session
         $cabangId = session('cabang_id');
 
-        // ambil semua barang
-        $barangs = Barang::with('kategori')->get();
+        // ambil semua barang beserta kategori dan resep
+        $barangs = Barang::with(['kategori', 'reseps.produkProduksi'])->get();
 
-        // ambil stok berdasarkan cabang kasir
-        $stoks = Stok::where('cabang_id', $cabangId)->get()->keyBy('barang_id');
+        // ambil produk produksi beserta stoknya di cabang ini
+        $produkProduksis = ProdukProduksi::with(['stoks' => function ($q) use ($cabangId) {
+            $q->where('cabang_id', $cabangId);
+        }])->get();
 
-        return view('transaksiPenjualan', compact('barangs', 'stoks'));
+        // format stok agar mudah dikonsumsi frontend
+        $stoks = [];
+        foreach ($produkProduksis as $prod) {
+            $stoks[$prod->id] = [
+                'nama' => $prod->nama,
+                'stok' => $prod->stoks->first()->stok ?? 0
+            ];
+        }
+
+        return view('transaksiPenjualan', compact('barangs', 'stoks', 'produkProduksis'));
     }
 
     public function checkout(Request $request)
@@ -61,58 +74,121 @@ class KasirController extends Controller
             ]);
 
             $total = 0;
+            $requiredStocks = []; // map produk_produksi_id => total_qty
 
-            // ======================
-            // LOOP ITEM
-            // ======================
+            // ==========================================
+            // TAHAP 1: HITUNG KONSUMSI STOK KESELURUHAN
+            // ==========================================
             foreach ($request->items as $item) {
-                // ======================
-                // AMBIL STOK (LOCK)
-                // ======================
-                $stok = Stok::where('barang_id', $item['id'])->where('cabang_id', $cabangId)->lockForUpdate()->first();
+                $barang = Barang::with('reseps')->findOrFail($item['id']);
+
+                if ($barang->is_mix) {
+                    // Validasi breakdown untuk mix menu
+                    if (empty($item['breakdown'])) {
+                        throw new \Exception("Detail kombinasi menu mix {$barang->nama} belum ditentukan");
+                    }
+
+                    $breakdown = $item['breakdown'];
+                    $sumPcs = array_sum($breakdown);
+
+                    if ($sumPcs != $barang->total_pcs) {
+                        throw new \Exception("Jumlah kombinasi menu {$barang->nama} harus tepat {$barang->total_pcs} pcs (pilihan saat ini: {$sumPcs} pcs)");
+                    }
+
+                    foreach ($breakdown as $prodId => $qty) {
+                        if ($qty > 0) {
+                            if (!isset($requiredStocks[$prodId])) {
+                                $requiredStocks[$prodId] = 0;
+                            }
+                            $requiredStocks[$prodId] += $qty * $item['jumlah'];
+                        }
+                    }
+                } else {
+                    // Gunakan standard resep
+                    if ($barang->reseps->isEmpty()) {
+                        throw new \Exception("Resep untuk menu {$barang->nama} belum dikonfigurasi oleh admin");
+                    }
+
+                    foreach ($barang->reseps as $resep) {
+                        $prodId = $resep->produk_produksi_id;
+                        if (!isset($requiredStocks[$prodId])) {
+                            $requiredStocks[$prodId] = 0;
+                        }
+                        $requiredStocks[$prodId] += $resep->jumlah * $item['jumlah'];
+                    }
+                }
+            }
+
+            // ==========================================
+            // TAHAP 2: VALIDASI & DECREMENT STOK + LOG
+            // ==========================================
+            foreach ($requiredStocks as $prodId => $reqQty) {
+                $stok = Stok::where('produk_produksi_id', $prodId)
+                    ->where('cabang_id', $cabangId)
+                    ->lockForUpdate()
+                    ->first();
 
                 if (!$stok) {
-                    throw new \Exception("Stok {$item['nama']} belum di set untuk cabang ini");
+                    $prodName = ProdukProduksi::find($prodId)->nama ?? 'Produk';
+                    throw new \Exception("Stok untuk produk {$prodName} belum di-set pada cabang ini");
                 }
 
-                // ======================
-                // VALIDASI STOK
-                // ======================
-                if ($stok->stok < $item['jumlah']) {
-                    throw new \Exception("Stok {$item['nama']} tidak cukup");
+                if ($stok->stok < $reqQty) {
+                    $prodName = $stok->produkProduksi->nama ?? 'Produk';
+                    throw new \Exception("Stok {$prodName} tidak mencukupi (Butuh: {$reqQty}, Tersedia: {$stok->stok})");
                 }
 
-                // ======================
-                // SIMPAN DETAIL TRANSAKSI
-                // ======================
-                DetailTransaksi::create([
+                $stokSebelum = $stok->stok;
+                $stok->stok -= $reqQty;
+                $stok->save();
+
+                // Catat di riwayat stok
+                StokHistory::create([
+                    'produk_produksi_id' => $prodId,
+                    'cabang_id' => $cabangId,
+                    'user_id' => $userId,
+                    'aksi' => 'keluar',
+                    'jumlah' => $reqQty,
+                    'stok_sebelum' => $stokSebelum,
+                    'stok_sesudah' => $stok->stok,
+                    'keterangan' => 'Penjualan menu TRX-' . str_pad($transaksi->id, 5, '0', STR_PAD_LEFT)
+                ]);
+            }
+
+            // ==========================================
+            // TAHAP 3: SAVE DETAIL TRANSAKSI & KOMPOSISI
+            // ==========================================
+            foreach ($request->items as $item) {
+                $barang = Barang::findOrFail($item['id']);
+                
+                $detail = DetailTransaksi::create([
                     'transaksi_id' => $transaksi->id,
                     'barang_id' => $item['id'],
                     'jumlah' => $item['jumlah'],
                     'subtotal' => $item['jumlah'] * $item['harga'],
                 ]);
 
-                // ======================
-                // UPDATE STOK + HISTORY
-                // ======================
-                $stokSebelum = $stok->stok;
+                // Simpan record konsumsi base product untuk menu ini
+                if ($barang->is_mix) {
+                    foreach ($item['breakdown'] as $prodId => $qty) {
+                        if ($qty > 0) {
+                            DetailTransaksiKomposisi::create([
+                                'detail_transaksi_id' => $detail->id,
+                                'produk_produksi_id' => $prodId,
+                                'jumlah' => $qty * $item['jumlah']
+                            ]);
+                        }
+                    }
+                } else {
+                    foreach ($barang->reseps as $resep) {
+                        DetailTransaksiKomposisi::create([
+                            'detail_transaksi_id' => $detail->id,
+                            'produk_produksi_id' => $resep->produk_produksi_id,
+                            'jumlah' => $resep->jumlah * $item['jumlah']
+                        ]);
+                    }
+                }
 
-                $stok->stok -= $item['jumlah'];
-                $stok->save();
-
-                StokHistory::create([
-                    'barang_id' => $item['id'],
-                    'cabang_id' => $cabangId,
-                    'user_id' => $userId,
-                    'aksi' => 'keluar',
-                    'jumlah' => $item['jumlah'],
-                    'stok_sebelum' => $stokSebelum,
-                    'stok_sesudah' => $stok->stok,
-                ]);
-
-                // ======================
-                // HITUNG TOTAL
-                // ======================
                 $total += $item['jumlah'] * $item['harga'];
             }
 
@@ -125,13 +201,9 @@ class KasirController extends Controller
 
             DB::commit();
 
-            // ======================
-            // RETURN DATA (UNTUK STRUK)
-            // ======================
             return response()->json([
                 'success' => true,
                 'message' => 'Transaksi berhasil',
-
                 'kode_transaksi' => 'TRX-' . str_pad($transaksi->id, 5, '0', STR_PAD_LEFT),
                 'kasir' => User::find($userId)->name ?? 'Kasir',
                 'cabang' => Cabang::find($cabangId)->nama ?? 'Cabang',

@@ -66,17 +66,32 @@ class AdminController extends Controller
         }
         $transaksiBulanIni = $transaksiBulanIniQuery->count();
 
-        // 4. Total Barang Aktif (Tetap global)
-        $totalBarang = Barang::count();
+        // 4. Menu Terjual (sum of detail_transaksis.jumlah)
+        $menuTerjualQuery = DetailTransaksi::query();
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $menuTerjualQuery->whereHas('transaksi', function($q) use ($selectedCabang) {
+                $q->where('id_cabang', $selectedCabang);
+            });
+        }
+        $menuTerjual = (int) $menuTerjualQuery->sum('jumlah');
 
-        // 5. Stok Hampir Habis (stok <= 5)
+        // 5. Produk Produksi Terpakai (sum of detail_transaksi_komposisis.jumlah)
+        $produkTerpakaiQuery = \App\Models\DetailTransaksiKomposisi::query();
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $produkTerpakaiQuery->whereHas('detailTransaksi.transaksi', function($q) use ($selectedCabang) {
+                $q->where('id_cabang', $selectedCabang);
+            });
+        }
+        $produkTerpakai = (int) $produkTerpakaiQuery->sum('jumlah');
+
+        // 6. Stok Hampir Habis (stok <= 5)
         $stokHampirHabisQuery = Stok::where('stok', '<=', 5);
         if ($selectedCabang && $selectedCabang !== 'all') {
             $stokHampirHabisQuery->where('cabang_id', $selectedCabang);
         }
         $stokHampirHabis = $stokHampirHabisQuery->count();
 
-        // 6. Grafik 7 Hari Terakhir (rolling 7 hari)
+        // 7. Grafik 7 Hari Terakhir (rolling 7 hari) - Revenue
         $chartLabels7 = [];
         $chartData7 = [];
         for ($i = 6; $i >= 0; $i--) {
@@ -91,7 +106,7 @@ class AdminController extends Controller
             $chartData7[] = (int) $sales;
         }
 
-        // 7. Grafik Bulan Ini (day-by-day)
+        // 8. Grafik Bulan Ini (day-by-day) - Revenue
         $chartLabelsMonth = [];
         $chartDataMonth = [];
         $daysInMonth = Carbon::today()->daysInMonth;
@@ -107,7 +122,35 @@ class AdminController extends Controller
             $chartDataMonth[] = (int) $sales;
         }
 
-        // 8. Transaksi Terbaru (limit 5)
+        // 9. Grafik Penggunaan Produk Produksi (rolling 7 hari) - Multi-line
+        $allProdukProduksi = \App\Models\ProdukProduksi::all();
+        $produkUsageData = [];
+        $chartLabelsUsage = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $date = Carbon::today()->subDays($i);
+            $chartLabelsUsage[] = $date->format('d/m');
+        }
+
+        foreach ($allProdukProduksi as $prod) {
+            $qtyPerDay = [];
+            for ($i = 6; $i >= 0; $i--) {
+                $date = Carbon::today()->subDays($i);
+                $usageQuery = \App\Models\DetailTransaksiKomposisi::whereDate('created_at', $date)
+                    ->where('produk_produksi_id', $prod->id);
+                if ($selectedCabang && $selectedCabang !== 'all') {
+                    $usageQuery->whereHas('detailTransaksi.transaksi', function($q) use ($selectedCabang) {
+                        $q->where('id_cabang', $selectedCabang);
+                    });
+                }
+                $qtyPerDay[] = (int) $usageQuery->sum('jumlah');
+            }
+            $produkUsageData[] = [
+                'label' => $prod->nama,
+                'data' => $qtyPerDay,
+            ];
+        }
+
+        // 10. Transaksi Terbaru (limit 5)
         $transaksiTerbaruQuery = Transaksi::with(['kasir', 'cabang']);
         if ($selectedCabang && $selectedCabang !== 'all') {
             $transaksiTerbaruQuery->where('id_cabang', $selectedCabang);
@@ -116,8 +159,8 @@ class AdminController extends Controller
             ->limit(5)
             ->get();
 
-        // 9. Stok Barang Kritis (stok <= 5, limit 5)
-        $stokKritisQuery = Stok::with(['barang.kategori', 'cabang'])->where('stok', '<=', 5);
+        // 11. Stok Produk Kritis (stok <= 5, limit 5)
+        $stokKritisQuery = Stok::with(['produkProduksi.kategori', 'cabang'])->where('stok', '<=', 5);
         if ($selectedCabang && $selectedCabang !== 'all') {
             $stokKritisQuery->where('cabang_id', $selectedCabang);
         }
@@ -125,28 +168,70 @@ class AdminController extends Controller
             ->limit(5)
             ->get();
 
-        // 10. Cabang Aktif
+        // 12. Best-selling Menu
+        $bestSellingQuery = DetailTransaksi::select('barang_id', \Illuminate\Support\Facades\DB::raw('SUM(jumlah) as total_sold'))
+            ->with('barang')
+            ->groupBy('barang_id')
+            ->orderByDesc('total_sold');
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $bestSellingQuery->whereHas('transaksi', function($q) use ($selectedCabang) {
+                $q->where('id_cabang', $selectedCabang);
+            });
+        }
+        $bestSellingMenu = $bestSellingQuery->first();
+
+        // 13. Most consumed base product
+        $mostConsumedQuery = \App\Models\DetailTransaksiKomposisi::select('produk_produksi_id', \Illuminate\Support\Facades\DB::raw('SUM(jumlah) as total_consumed'))
+            ->with('produkProduksi')
+            ->groupBy('produk_produksi_id')
+            ->orderByDesc('total_consumed');
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $mostConsumedQuery->whereHas('detailTransaksi.transaksi', function($q) use ($selectedCabang) {
+                $q->where('id_cabang', $selectedCabang);
+            });
+        }
+        $mostConsumedProduct = $mostConsumedQuery->first();
+
+        // 14. Stock levels per base product
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $produkStockLevels = Stok::with('produkProduksi.kategori')
+                ->where('cabang_id', $selectedCabang)
+                ->get();
+        } else {
+            $produkStockLevels = Stok::select('produk_produksi_id', \Illuminate\Support\Facades\DB::raw('SUM(stok) as stok'))
+                ->with('produkProduksi.kategori')
+                ->groupBy('produk_produksi_id')
+                ->get();
+        }
+
+        // 15. Cabang Aktif
         $cabangs = Cabang::withCount(['users', 'transaksis'])->get();
 
         return view('admin.dashboard', compact(
             'totalPenjualan',
             'persenPenjualan',
             'transaksiBulanIni',
-            'totalBarang',
+            'menuTerjual',
+            'produkTerpakai',
             'stokHampirHabis',
             'chartLabels7',
             'chartData7',
             'chartLabelsMonth',
             'chartDataMonth',
+            'produkUsageData',
+            'chartLabelsUsage',
             'transaksiTerbaru',
             'stokKritis',
+            'bestSellingMenu',
+            'mostConsumedProduct',
+            'produkStockLevels',
             'cabangs'
         ));
     }
 
     public function barang(Request $request)
     {
-        $query = Barang::with('kategori');
+        $query = Barang::with(['kategori', 'reseps.produkProduksi']);
 
         // 🔍 SEARCH
         if ($request->search) {
@@ -171,8 +256,9 @@ class AdminController extends Controller
         $barangs->appends($request->all());
 
         $kategoris = Kategori::all();
+        $produkProduksis = \App\Models\ProdukProduksi::all();
 
-        return view('admin.kelolaBarang', compact('barangs', 'totalBarang', 'totalKategori', 'minHarga', 'maxHarga', 'kategoris'));
+        return view('admin.kelolaBarang', compact('barangs', 'totalBarang', 'totalKategori', 'minHarga', 'maxHarga', 'kategoris', 'produkProduksis'));
     }
 
     public function cabang(Request $request)
@@ -246,35 +332,35 @@ class AdminController extends Controller
     public function stok(Request $request)
     {
         // =========================
-        // 🔍 BARANG (SEARCH)
+        // 🔍 PRODUK PRODUKSI (SEARCH)
         // =========================
-        $barangQuery = Barang::with('kategori');
+        $prodQuery = \App\Models\ProdukProduksi::with('kategori');
 
         if ($request->search) {
-            $barangQuery->where('nama', 'like', '%' . $request->search . '%');
+            $prodQuery->where('nama', 'like', '%' . $request->search . '%');
         }
 
         if ($request->kategori && $request->kategori != 'all') {
-            $barangQuery->where('kategori_id', $request->kategori);
+            $prodQuery->where('kategori_id', $request->kategori);
         }
 
-        $barangs = $barangQuery->get();
+        $produkProduksis = $prodQuery->get();
         $cabangs = Cabang::all();
         $kategoris = Kategori::all();
 
         // =========================
-        // 📦 GENERATE STOK (BARANG × CABANG)
+        // 📦 GENERATE STOK (PRODUK × CABANG)
         // =========================
         $data = [];
 
-        foreach ($barangs as $barang) {
+        foreach ($produkProduksis as $prod) {
             foreach ($cabangs as $cabang) {
                 // 🏪 FILTER CABANG
                 if ($request->cabang && $request->cabang != 'all' && $request->cabang != $cabang->id) {
                     continue;
                 }
 
-                $stok = Stok::where('barang_id', $barang->id)->where('cabang_id', $cabang->id)->first();
+                $stok = Stok::where('produk_produksi_id', $prod->id)->where('cabang_id', $cabang->id)->first();
 
                 $jumlah = $stok->stok ?? 0;
                 $isNew = $stok ? false : true;
@@ -289,9 +375,9 @@ class AdminController extends Controller
 
                 $data[] = (object) [
                     'id' => $stok->id ?? null,
-                    'barang_id' => $barang->id,
+                    'produk_produksi_id' => $prod->id,
                     'cabang_id' => $cabang->id,
-                    'barang' => $barang,
+                    'produk' => $prod,
                     'cabang' => $cabang,
                     'stok' => $jumlah,
                     'is_new' => $isNew,
@@ -316,11 +402,11 @@ class AdminController extends Controller
         // =========================
         // 📜 RIWAYAT (FILTER BARU 🔥 & PAGINATED)
         // =========================
-        $historyQuery = StokHistory::with(['barang.kategori', 'cabang', 'user']);
+        $historyQuery = StokHistory::with(['produkProduksi.kategori', 'cabang', 'user']);
 
-        // 🔍 SEARCH BARANG
+        // 🔍 SEARCH PRODUK
         if ($request->h_search) {
-            $historyQuery->whereHas('barang', function ($q) use ($request) {
+            $historyQuery->whereHas('produkProduksi', function ($q) use ($request) {
                 $q->where('nama', 'like', '%' . $request->h_search . '%');
             });
         }
@@ -336,7 +422,7 @@ class AdminController extends Controller
         }
 
         if ($request->h_kategori && $request->h_kategori != 'all') {
-            $historyQuery->whereHas('barang', function ($q) use ($request) {
+            $historyQuery->whereHas('produkProduksi', function ($q) use ($request) {
                 $q->where('kategori_id', $request->h_kategori);
             });
         }
@@ -348,17 +434,17 @@ class AdminController extends Controller
         // =========================
         // 📊 STATISTIK
         // =========================
-        $totalBarang = Barang::count();
+        $totalProduk = \App\Models\ProdukProduksi::count();
         $stokAman = Stok::where('stok', '>', 5)->count();
         $stokMenipis = Stok::where('stok', '<=', 5)->count();
 
         return view('admin.kelolaStok', [
             'stoks' => $paginatedStoks,
-            'barangs' => $barangs,
+            'produkProduksis' => $produkProduksis,
             'cabangs' => $cabangs,
             'histories' => $histories,
             'kategoris' => $kategoris,
-            'totalBarang' => $totalBarang,
+            'totalProduk' => $totalProduk,
             'stokAman' => $stokAman,
             'stokMenipis' => $stokMenipis,
         ]);
@@ -496,18 +582,40 @@ class AdminController extends Controller
         });
 
         // ======================
+        // LAPORAN PENGGUNAAN BAHAN (BASE PRODUCTS)
+        // ======================
+        $komposisiQuery = \App\Models\DetailTransaksiKomposisi::whereHas('detailTransaksi.transaksi', function ($q) use ($cabang, $start, $end) {
+            if (!empty($cabang) && $cabang !== 'all') {
+                $q->where('id_cabang', $cabang);
+            }
+            $q->whereBetween('tanggal_transaksi', [$start, $end]);
+        })
+        ->selectRaw('produk_produksi_id, SUM(jumlah) as total_pcs')
+        ->groupBy('produk_produksi_id')
+        ->with('produkProduksi.kategori');
+
+        $laporanKomposisi = $komposisiQuery->get()->map(function ($k) {
+            return [
+                'nama' => $k->produkProduksi->nama ?? '-',
+                'kategori' => $k->produkProduksi->kategori->nama ?? '-',
+                'total_pcs' => (int) $k->total_pcs,
+            ];
+        });
+
+        // ======================
         // CABANG
         // ======================
         $cabangs = Cabang::all();
 
         return view('admin.laporanPenjualan', [
-            'transaksis' => $transaksis, // 🔥 sudah siap pakai JS
+            'transaksis' => $transaksis,
             'cabangs' => $cabangs,
             'totalPenjualan' => $totalPenjualan,
             'totalTransaksi' => $totalTransaksi,
             'rataTransaksi' => $rataTransaksi,
             'produkTerlaris' => $namaProdukTerlaris,
             'totalItemTerjual' => $totalItemTerjual,
+            'laporanKomposisi' => $laporanKomposisi,
         ]);
     }
 
@@ -566,16 +674,28 @@ class AdminController extends Controller
 
         $transaksis = $query->latest()->get();
 
+        // LAPORAN KONSUMSI BAHAN
+        $komposisiQuery = \App\Models\DetailTransaksiKomposisi::whereHas('detailTransaksi.transaksi', function ($q) use ($cabang, $start, $end) {
+            if ($cabang && $cabang !== 'all') {
+                $q->where('id_cabang', $cabang);
+            }
+            $q->whereBetween('tanggal_transaksi', [$start, $end]);
+        })
+        ->selectRaw('produk_produksi_id, SUM(jumlah) as total_pcs')
+        ->groupBy('produk_produksi_id')
+        ->with('produkProduksi.kategori');
+        $laporanKomposisi = $komposisiQuery->get();
+
         // ======================
         // STREAM CSV
         // ======================
-        $response = new StreamedResponse(function () use ($transaksis) {
+        $response = new StreamedResponse(function () use ($transaksis, $laporanKomposisi) {
             $handle = fopen('php://output', 'w');
 
-            // HEADER CSV
+            // --- SECTION 1 ---
+            fputcsv($handle, ['LAPORAN PENJUALAN MENU']);
             fputcsv($handle, ['ID Transaksi', 'Tanggal', 'Kasir', 'Cabang', 'Total', 'Item']);
 
-            // DATA
             foreach ($transaksis as $t) {
                 $items = $t->details
                     ->map(function ($d) {
@@ -583,13 +703,35 @@ class AdminController extends Controller
                     })
                     ->implode(', ');
 
-                fputcsv($handle, ['TRX-' . str_pad($t->id, 5, '0', STR_PAD_LEFT), Carbon::parse($t->tanggal_transaksi)->format('Y-m-d H:i'), $t->kasir->name ?? '-', $t->cabang->nama ?? '-', $t->total_harga, $items]);
+                fputcsv($handle, [
+                    'TRX-' . str_pad($t->id, 5, '0', STR_PAD_LEFT), 
+                    Carbon::parse($t->tanggal_transaksi)->format('Y-m-d H:i'), 
+                    $t->kasir->name ?? '-', 
+                    $t->cabang->nama ?? '-', 
+                    $t->total_harga, 
+                    $items
+                ]);
+            }
+
+            fputcsv($handle, []); // empty row
+            fputcsv($handle, []); // empty row
+
+            // --- SECTION 2 ---
+            fputcsv($handle, ['LAPORAN PENGGUNAAN BAHAN (PRODUK PRODUKSI)']);
+            fputcsv($handle, ['Nama Bahan', 'Kategori', 'Total Terpakai (pcs)']);
+
+            foreach ($laporanKomposisi as $k) {
+                fputcsv($handle, [
+                    $k->produkProduksi->nama ?? '-',
+                    $k->produkProduksi->kategori->nama ?? '-',
+                    $k->total_pcs . ' pcs'
+                ]);
             }
 
             fclose($handle);
         });
 
-        $filename = 'laporan_penjualan_' . now()->format('Ymd_His') . '.csv';
+        $filename = 'laporan_rekap_' . now()->format('Ymd_His') . '.csv';
 
         $response->headers->set('Content-Type', 'text/csv');
         $response->headers->set('Content-Disposition', "attachment; filename={$filename}");
@@ -687,12 +829,27 @@ class AdminController extends Controller
             $gambar = $request->file('gambar')->store('barang', 'public');
         }
 
-        Barang::create([
+        $barang = Barang::create([
             'nama' => $request->nama,
             'harga' => $request->harga,
             'gambar' => $gambar,
             'kategori_id' => $request->kategori_id,
+            'is_mix' => $request->has('is_mix') ? 1 : 0,
+            'total_pcs' => $request->total_pcs ?? 0,
         ]);
+
+        // Save recipes
+        if ($request->produk_produksi_ids) {
+            foreach ($request->produk_produksi_ids as $index => $prodId) {
+                if ($request->has('reseps_enabled') && isset($request->reseps_enabled[$prodId])) {
+                    $jumlah = $request->has('is_mix') ? 0 : ($request->jumlahs[$prodId] ?? 0);
+                    $barang->reseps()->create([
+                        'produk_produksi_id' => $prodId,
+                        'jumlah' => $jumlah
+                    ]);
+                }
+            }
+        }
 
         return back()->with('success', 'Barang berhasil ditambahkan');
     }
@@ -707,28 +864,43 @@ class AdminController extends Controller
             'gambar' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
         ]);
 
-        // =========================
-        // CEK ADA GAMBAR BARU
-        // =========================
-        if ($request->hasFile('gambar')) {
-            // 🔥 HAPUS GAMBAR LAMA
+        $gambar = $barang->gambar;
+
+        if ($request->remove_gambar === '1') {
+            if ($barang->gambar && Storage::disk('public')->exists($barang->gambar)) {
+                Storage::disk('public')->delete($barang->gambar);
+            }
+            $gambar = null;
+        } elseif ($request->hasFile('gambar')) {
             if ($barang->gambar && Storage::disk('public')->exists($barang->gambar)) {
                 Storage::disk('public')->delete($barang->gambar);
             }
 
-            // 🔥 SIMPAN GAMBAR BARU
             $gambar = $request->file('gambar')->store('barang', 'public');
-            $barang->gambar = $gambar;
         }
 
-        // =========================
-        // UPDATE DATA
-        // =========================
         $barang->update([
             'nama' => $request->nama,
             'harga' => $request->harga,
+            'gambar' => $gambar,
             'kategori_id' => $request->kategori_id,
+            'is_mix' => $request->has('is_mix') ? 1 : 0,
+            'total_pcs' => $request->total_pcs ?? 0,
         ]);
+
+        // Sync recipes
+        $barang->reseps()->delete();
+        if ($request->produk_produksi_ids) {
+            foreach ($request->produk_produksi_ids as $index => $prodId) {
+                if ($request->has('reseps_enabled') && isset($request->reseps_enabled[$prodId])) {
+                    $jumlah = $request->has('is_mix') ? 0 : ($request->jumlahs[$prodId] ?? 0);
+                    $barang->reseps()->create([
+                        'produk_produksi_id' => $prodId,
+                        'jumlah' => $jumlah
+                    ]);
+                }
+            }
+        }
 
         return back()->with('success', 'Barang berhasil diupdate');
     }
@@ -736,14 +908,13 @@ class AdminController extends Controller
     public function storeStok(Request $request)
     {
         $request->validate([
-            'barang_id' => 'required|exists:barangs,id',
+            'produk_produksi_id' => 'required|exists:produk_produksis,id',
             'cabang_id' => 'required|exists:cabangs,id',
             'stok' => 'required|integer|min:0',
         ]);
 
-        // ambil data stok lama atau buat baru
         $stok = Stok::firstOrNew([
-            'barang_id' => $request->barang_id,
+            'produk_produksi_id' => $request->produk_produksi_id,
             'cabang_id' => $request->cabang_id,
         ]);
 
@@ -774,16 +945,69 @@ class AdminController extends Controller
         // SIMPAN RIWAYAT
         // =========================
         StokHistory::create([
-            'barang_id' => $request->barang_id,
+            'produk_produksi_id' => $request->produk_produksi_id,
             'cabang_id' => $request->cabang_id,
-            'user_id' => session('user_id'), // dari login kamu
+            'user_id' => session('user_id'),
             'aksi' => $aksi,
             'jumlah' => $jumlah,
             'stok_sebelum' => $stokSebelum,
             'stok_sesudah' => $stokSesudah,
+            'keterangan' => 'Penyesuaian stok manual'
         ]);
 
         return back()->with('success', 'Stok berhasil diupdate');
+    }
+
+    public function weeklyProduction(Request $request)
+    {
+        $request->validate([
+            'cabang_id' => 'required',
+            'produksi' => 'required|array',
+        ]);
+
+        $userId = session('user_id');
+        $cabangs = [];
+
+        if ($request->cabang_id === 'all') {
+            $cabangs = Cabang::all();
+        } else {
+            $cabangs = [Cabang::findOrFail($request->cabang_id)];
+        }
+
+        \Illuminate\Support\Facades\DB::beginTransaction();
+        try {
+            foreach ($cabangs as $cabang) {
+                foreach ($request->produksi as $prodId => $qty) {
+                    $qty = (int) $qty;
+                    if ($qty <= 0) continue;
+
+                    $stok = Stok::firstOrNew([
+                        'produk_produksi_id' => $prodId,
+                        'cabang_id' => $cabang->id,
+                    ]);
+
+                    $stokSebelum = $stok->stok ?? 0;
+                    $stok->stok = $stokSebelum + $qty;
+                    $stok->save();
+
+                    StokHistory::create([
+                        'produk_produksi_id' => $prodId,
+                        'cabang_id' => $cabang->id,
+                        'user_id' => $userId,
+                        'aksi' => 'masuk',
+                        'jumlah' => $qty,
+                        'stok_sebelum' => $stokSebelum,
+                        'stok_sesudah' => $stok->stok,
+                        'keterangan' => 'Produksi Mingguan'
+                    ]);
+                }
+            }
+            \Illuminate\Support\Facades\DB::commit();
+            return back()->with('success', 'Produksi mingguan berhasil ditambahkan ke stok');
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\DB::rollback();
+            return back()->with('error', 'Gagal memproses produksi mingguan: ' . $e->getMessage());
+        }
     }
 
     public function storeKategori(Request $request)
@@ -853,5 +1077,87 @@ class AdminController extends Controller
     {
         StokHistory::truncate();
         return back()->with('success', 'Riwayat berhasil dihapus');
+    }
+
+    public function bahan(Request $request)
+    {
+        $query = \App\Models\ProdukProduksi::with(['kategori', 'stoks']);
+
+        if ($request->search) {
+            $query->where('nama', 'like', '%' . $request->search . '%');
+        }
+
+        if ($request->kategori && $request->kategori != 'all') {
+            $query->where('kategori_id', $request->kategori);
+        }
+
+        $bahan = $query->paginate(10);
+        $kategoris = Kategori::all();
+
+        return view('admin.kelolaBahan', compact('bahan', 'kategoris'));
+    }
+
+    public function storeBahanBaku(Request $request)
+    {
+        $request->validate([
+            'nama' => 'required|string|max:255',
+            'kategori_id' => 'required|exists:kategoris,id',
+        ]);
+
+        \Illuminate\Support\Facades\DB::beginTransaction();
+        try {
+            $produk = \App\Models\ProdukProduksi::create([
+                'nama' => $request->nama,
+                'kategori_id' => $request->kategori_id,
+            ]);
+
+            // Inisialisasi stok 0 untuk setiap cabang
+            $cabangs = Cabang::all();
+            foreach ($cabangs as $cabang) {
+                Stok::create([
+                    'produk_produksi_id' => $produk->id,
+                    'cabang_id' => $cabang->id,
+                    'stok' => 0,
+                ]);
+            }
+
+            \Illuminate\Support\Facades\DB::commit();
+            return back()->with('success', 'Bahan baku berhasil ditambahkan');
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\DB::rollback();
+            return back()->with('error', 'Gagal menambahkan bahan baku: ' . $e->getMessage());
+        }
+    }
+
+    public function updateBahanBaku(Request $request)
+    {
+        $request->validate([
+            'id' => 'required|exists:produk_produksis,id',
+            'nama' => 'required|string|max:255',
+            'kategori_id' => 'required|exists:kategoris,id',
+        ]);
+
+        $produk = \App\Models\ProdukProduksi::findOrFail($request->id);
+        $produk->update([
+            'nama' => $request->nama,
+            'kategori_id' => $request->kategori_id,
+        ]);
+
+        return back()->with('success', 'Bahan baku berhasil diupdate');
+    }
+
+    public function deleteBahanBaku($id)
+    {
+        $produk = \App\Models\ProdukProduksi::findOrFail($id);
+
+        // Proteksi: cek apakah sudah digunakan di transaksi penjualan
+        $usedInTransactions = \App\Models\DetailTransaksiKomposisi::where('produk_produksi_id', $id)->exists();
+        if ($usedInTransactions) {
+            return back()->with('error', 'Bahan baku ini tidak bisa dihapus karena sudah memiliki riwayat transaksi penjualan.');
+        }
+
+        $produk->delete(); // cascading delete akan menghapus stok, stok_histories, reseps
+
+        return back()->with('success', 'Bahan baku berhasil dihapus');
     }
 }

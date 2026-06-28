@@ -87,6 +87,19 @@
                 <span>Stok</span>
             </a>
 
+            <a href="/adminKelolaBahan"
+                class="group relative flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200
+                {{ request()->is('adminKelolaBahan*')
+                    ? 'bg-[#E63946]/10 text-[#E63946] font-semibold'
+                    : 'text-gray-700 hover:bg-gray-100' }}">
+
+                <span class="absolute left-0 top-0 h-full w-1 rounded-r bg-[#E63946]
+                    {{ request()->is('adminKelolaBahan*') ? '' : 'opacity-0 group-hover:opacity-50' }}"></span>
+
+                <i class="fas fa-mortar-pestle w-5 transition group-hover:scale-110"></i>
+                <span>Bahan Baku</span>
+            </a>
+
             <a href="/adminLaporanPenjualan"
                 class="group relative flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200
                 {{ request()->is('adminLaporanPenjualan*')

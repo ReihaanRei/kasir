@@ -603,6 +603,42 @@
         </div>
     </div>
 
+    <!-- Modal Mix Menu (Kombinasi Kustom) -->
+    <div id="mixModal"
+        class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 modal-transition invisible opacity-0 p-4" style="transition: opacity 0.2s ease, visibility 0.2s;">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                    <i class="fas fa-cubes text-[#E63946]"></i>
+                    Pilih Kombinasi
+                </h3>
+                <button id="closeMixModalBtn" class="text-gray-400 hover:text-gray-650 transition">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            
+            <p class="text-sm text-gray-500 mb-4" id="mixModalDescription">Silakan tentukan rincian isi paket kombinasi kustom.</p>
+            
+            <div id="mixOptionsContainer" class="space-y-3 mb-5 max-h-[300px] overflow-y-auto pr-1">
+                <!-- Dinamis via JS -->
+            </div>
+            
+            <div class="bg-[#FFE6C9]/35 rounded-xl p-3 mb-5 flex justify-between items-center text-sm font-semibold border border-[#FFE6C9]/50">
+                <span class="text-gray-700">Total Ditambahkan:</span>
+                <span id="mixTotalSelected" class="text-[#E63946] text-base">0 / 0 pcs</span>
+            </div>
+            
+            <div class="flex gap-3">
+                <button id="cancelMixBtn" class="flex-1 py-2 border border-gray-300 rounded-full text-gray-600 hover:bg-gray-100 transition text-sm">
+                    Batal
+                </button>
+                <button id="confirmMixBtn" class="flex-1 bg-[#E63946] hover:bg-red-700 text-white font-bold py-2 rounded-full transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                    Tambahkan ke Keranjang
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
         // =========================
         // LOADING UTILS
@@ -637,18 +673,99 @@
         let isProcessing = false;
         let kategoriAktif = 'all';
 
+        // State untuk Mix Menu Modal
+        let activeMixBarangId = null;
+        let activeMixBreakdown = {};
+
         function formatRupiah(angka) {
             return 'Rp ' + angka.toLocaleString('id-ID');
         }
 
-        function getStok(barangId) {
-            return stokData[barangId]?.stok ?? 0;
+        function getMenuMaxStock(barang) {
+            if (barang.is_mix) {
+                let totalStock = 0;
+                barang.reseps.forEach(r => {
+                    const prodId = r.produk_produksi_id;
+                    totalStock += stokData[prodId]?.stok ?? 0;
+                });
+                return Math.floor(totalStock / (barang.total_pcs || 1));
+            } else {
+                if (!barang.reseps || barang.reseps.length === 0) return 0;
+                let maxStock = Infinity;
+                barang.reseps.forEach(r => {
+                    const prodId = r.produk_produksi_id;
+                    const reqQty = r.jumlah;
+                    if (reqQty > 0) {
+                        const currentStock = stokData[prodId]?.stok ?? 0;
+                        const possible = Math.floor(currentStock / reqQty);
+                        if (possible < maxStock) {
+                            maxStock = possible;
+                        }
+                    }
+                });
+                return maxStock === Infinity ? 0 : maxStock;
+            }
+        }
+
+        function validateCartStocks(additionalId = null, additionalQty = 1, additionalBreakdown = null) {
+            let tempCart = JSON.parse(JSON.stringify(cart));
+            if (additionalId) {
+                const existing = tempCart.find(i => i.id === additionalId && JSON.stringify(i.breakdown) === JSON.stringify(additionalBreakdown));
+                if (existing) {
+                    existing.jumlah += additionalQty;
+                } else {
+                    const barang = daftarBarang.find(b => b.id === additionalId);
+                    tempCart.push({
+                        id: additionalId,
+                        jumlah: additionalQty,
+                        is_mix: barang.is_mix,
+                        breakdown: additionalBreakdown,
+                        reseps: barang.reseps
+                    });
+                }
+            }
+            
+            let req = {};
+            for (let item of tempCart) {
+                if (item.is_mix) {
+                    for (let prodId in item.breakdown) {
+                        const qty = item.breakdown[prodId];
+                        if (!req[prodId]) req[prodId] = 0;
+                        req[prodId] += qty * item.jumlah;
+                    }
+                } else {
+                    if (item.reseps) {
+                        item.reseps.forEach(r => {
+                            const prodId = r.produk_produksi_id;
+                            if (!req[prodId]) req[prodId] = 0;
+                            req[prodId] += r.jumlah * item.jumlah;
+                        });
+                    }
+                }
+            }
+            
+            for (let prodId in req) {
+                const available = stokData[prodId]?.stok ?? 0;
+                if (req[prodId] > available) {
+                    return {
+                        valid: false,
+                        msg: `Stok ${stokData[prodId]?.nama ?? 'Produk'} tidak cukup (Dibutuh: ${req[prodId]}, Tersedia: ${available})`
+                    };
+                }
+            }
+            return { valid: true };
         }
 
         function showToast(message, type = 'success') {
             const toast = document.getElementById('toast');
             if (!toast) return;
             toast.textContent = message;
+            toast.className = 'toast-notification'; // reset
+            if (type === 'error') {
+                toast.style.background = 'linear-gradient(to right, #EF4444, #DC2626)';
+            } else {
+                toast.style.background = '#1f2937';
+            }
             toast.classList.add('show');
             setTimeout(() => toast.classList.remove('show'), 2000);
         }
@@ -694,9 +811,9 @@
                 return;
             }
             container.innerHTML = filtered.map(item => {
-                const stok = getStok(item.id);
-                const isLowStock = stok <= 5 && stok > 0;
-                const outOfStock = stok === 0;
+                const maxStock = getMenuMaxStock(item);
+                const isLowStock = maxStock <= 5 && maxStock > 0;
+                const outOfStock = maxStock === 0;
                 return `
                     <div class="product-card ${outOfStock ? 'opacity-70 cursor-not-allowed' : ''}" data-id="${item.id}">
                         <div class="product-image">
@@ -707,7 +824,7 @@
                             <div class="product-price">${formatRupiah(item.harga)}</div>
                             <div class="flex justify-between items-center text-xs mt-1">
                                 <span class="${isLowStock ? 'stok-menipis' : outOfStock ? 'text-gray-400' : 'text-green-600'}">
-                                    <i class="fas ${outOfStock ? 'fa-times-circle' : (isLowStock ? 'fa-exclamation-triangle' : 'fa-check-circle')} mr-1"></i>Stok: ${stok}
+                                    <i class="fas ${outOfStock ? 'fa-times-circle' : (isLowStock ? 'fa-exclamation-triangle' : 'fa-check-circle')} mr-1"></i>Stok: ${maxStock}
                                 </span>
                             </div>
                         </div>
@@ -716,8 +833,9 @@
             }).join('');
             document.querySelectorAll('.product-card').forEach(el => {
                 const id = parseInt(el.dataset.id);
-                const stok = getStok(id);
-                if (stok <= 0) {
+                const item = daftarBarang.find(b => b.id === id);
+                const maxStock = getMenuMaxStock(item);
+                if (maxStock <= 0) {
                     el.style.cursor = 'not-allowed';
                     el.style.pointerEvents = 'none';
                 } else {
@@ -736,16 +854,136 @@
                 /'/g, '&#39;');
         }
 
-        function tambahKeKeranjang(id) {
-            const barang = daftarBarang.find(b => b.id === id);
-            const stok = getStok(id);
-            if (!barang || stok <= 0) return;
-            const existing = cart.find(i => i.id === id);
+        // --- Mix Modal Logic ---
+        const mixModal = document.getElementById('mixModal');
+        const mixOptionsContainer = document.getElementById('mixOptionsContainer');
+        const mixTotalSelected = document.getElementById('mixTotalSelected');
+        const confirmMixBtn = document.getElementById('confirmMixBtn');
+
+        function openMixModal(barangId) {
+            const barang = daftarBarang.find(b => b.id === barangId);
+            if (!barang) return;
+            
+            activeMixBarangId = barangId;
+            activeMixBreakdown = {};
+            
+            barang.reseps.forEach(r => {
+                activeMixBreakdown[r.produk_produksi_id] = 0;
+            });
+            
+            renderMixOptions(barang);
+            updateMixTotalStatus(barang);
+            
+            mixModal.classList.remove('invisible', 'opacity-0');
+            mixModal.classList.add('visible', 'opacity-100');
+        }
+
+        function closeMixModal() {
+            mixModal.classList.add('invisible', 'opacity-0');
+            mixModal.classList.remove('visible', 'opacity-100');
+            activeMixBarangId = null;
+            activeMixBreakdown = {};
+        }
+
+        function renderMixOptions(barang) {
+            mixOptionsContainer.innerHTML = barang.reseps.map(r => {
+                const prodId = r.produk_produksi_id;
+                const prodName = r.produk_produksi?.nama ?? 'Produk';
+                const available = stokData[prodId]?.stok ?? 0;
+                
+                return `
+                    <div class="flex justify-between items-center bg-gray-50 rounded-xl p-3 border border-gray-100">
+                        <div>
+                            <div class="font-semibold text-sm text-gray-800">${escapeHtml(prodName)}</div>
+                            <div class="text-xs text-gray-500">Tersedia: ${available} pcs</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button class="mix-qty-btn w-8 h-8 rounded-full bg-white border border-gray-200 flex items-center justify-center font-bold text-gray-600 hover:bg-gray-150 transition" 
+                                data-prod-id="${prodId}" data-delta="-1">-</button>
+                            <span class="w-8 text-center text-sm font-semibold mix-qty-value" data-prod-id="${prodId}">0</span>
+                            <button class="mix-qty-btn w-8 h-8 rounded-full bg-white border border-gray-200 flex items-center justify-center font-bold text-gray-600 hover:bg-gray-150 transition" 
+                                data-prod-id="${prodId}" data-delta="1">+</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            document.querySelectorAll('.mix-qty-btn').forEach(btn => {
+                btn.addEventListener('click', handleMixQtyClick);
+            });
+        }
+
+        function handleMixQtyClick(e) {
+            const prodId = parseInt(e.currentTarget.dataset.prodId);
+            const delta = parseInt(e.currentTarget.dataset.delta);
+            const barang = daftarBarang.find(b => b.id === activeMixBarangId);
+            if (!barang) return;
+            
+            const currentQty = activeMixBreakdown[prodId] || 0;
+            const newQty = currentQty + delta;
+            
+            if (newQty < 0) return;
+            
+            // Check stock of this base product
+            const available = stokData[prodId]?.stok ?? 0;
+            
+            // Check total selected
+            const currentTotal = Object.values(activeMixBreakdown).reduce((sum, v) => sum + v, 0);
+            const newTotal = currentTotal + delta;
+            
+            if (delta > 0 && newTotal > barang.total_pcs) {
+                showToast(`Total kombinasi tidak boleh melebihi ${barang.total_pcs} pcs`, 'error');
+                return;
+            }
+            
+            // Validate cart stocks with this additional quantity
+            const cartUsedCheck = validateCartStocks(activeMixBarangId, 1, {
+                ...activeMixBreakdown,
+                [prodId]: newQty
+            });
+            
+            if (delta > 0 && !cartUsedCheck.valid) {
+                showToast(cartUsedCheck.msg, 'error');
+                return;
+            }
+            
+            activeMixBreakdown[prodId] = newQty;
+            document.querySelector(`.mix-qty-value[data-prod-id="${prodId}"]`).textContent = newQty;
+            updateMixTotalStatus(barang);
+        }
+
+        function updateMixTotalStatus(barang) {
+            const total = Object.values(activeMixBreakdown).reduce((sum, v) => sum + v, 0);
+            mixTotalSelected.textContent = `${total} / ${barang.total_pcs} pcs`;
+            
+            if (total === barang.total_pcs) {
+                confirmMixBtn.disabled = false;
+                mixTotalSelected.classList.remove('text-[#E63946]');
+                mixTotalSelected.classList.add('text-green-600');
+            } else {
+                confirmMixBtn.disabled = true;
+                mixTotalSelected.classList.remove('text-green-600');
+                mixTotalSelected.classList.add('text-[#E63946]');
+            }
+        }
+
+        document.getElementById('confirmMixBtn').addEventListener('click', () => {
+            const barang = daftarBarang.find(b => b.id === activeMixBarangId);
+            if (activeMixBarangId && barang && Object.values(activeMixBreakdown).reduce((sum, v) => sum + v, 0) === barang.total_pcs) {
+                tambahMixKeKeranjang(activeMixBarangId, { ...activeMixBreakdown });
+                closeMixModal();
+            }
+        });
+
+        document.getElementById('cancelMixBtn').addEventListener('click', closeMixModal);
+        document.getElementById('closeMixModalBtn').addEventListener('click', closeMixModal);
+
+        function tambahMixKeKeranjang(barangId, breakdown) {
+            const barang = daftarBarang.find(b => b.id === barangId);
+            if (!barang) return;
+            
+            const existing = cart.find(i => i.id === barangId && JSON.stringify(i.breakdown) === JSON.stringify(breakdown));
             if (existing) {
-                if (existing.jumlah + 1 > stok) {
-                    showToast(`Stok ${barang.nama} hanya ${stok}`, 'error');
-                    return;
-                }
                 existing.jumlah++;
                 existing.subtotal = existing.jumlah * existing.harga;
             } else {
@@ -755,11 +993,48 @@
                     nama: barang.nama,
                     harga: barang.harga,
                     jumlah: 1,
-                    subtotal: barang.harga
+                    is_mix: true,
+                    breakdown: breakdown,
+                    subtotal: barang.harga,
+                    reseps: barang.reseps
                 });
             }
             renderCart();
-            showToast(`${(barang.kategori?.nama ?? '-') + ' - ' + barang.nama} ditambahkan`);
+            showToast(`${(barang.kategori?.nama ?? '-') + ' - ' + barang.nama} (Kombinasi) ditambahkan`);
+        }
+
+        function tambahKeKeranjang(id) {
+            const barang = daftarBarang.find(b => b.id === id);
+            if (!barang) return;
+
+            if (barang.is_mix) {
+                openMixModal(barang.id);
+            } else {
+                const check = validateCartStocks(barang.id, 1, null);
+                if (!check.valid) {
+                    showToast(check.msg, 'error');
+                    return;
+                }
+                const existing = cart.find(i => i.id === id);
+                if (existing) {
+                    existing.jumlah++;
+                    existing.subtotal = existing.jumlah * existing.harga;
+                } else {
+                    cart.push({
+                        id: barang.id,
+                        kategori: barang.kategori?.nama ?? '-',
+                        nama: barang.nama,
+                        harga: barang.harga,
+                        jumlah: 1,
+                        is_mix: false,
+                        breakdown: null,
+                        subtotal: barang.harga,
+                        reseps: barang.reseps
+                    });
+                }
+                renderCart();
+                showToast(`${(barang.kategori?.nama ?? '-') + ' - ' + barang.nama} ditambahkan`);
+            }
         }
 
         function renderCart() {
@@ -772,20 +1047,33 @@
                 updateCartBadge();
                 return;
             }
-            container.innerHTML = cart.map(item => `
-                <div class="flex justify-between items-center bg-white/70 rounded-lg p-2 shadow-sm">
-                    <div class="flex-1">
-                        <div class="font-semibold text-sm text-gray-800">${escapeHtml((item.kategori ?? '-') + ' - ' + item.nama)}</div>
-                        <div class="text-xs text-gray-500">${formatRupiah(item.harga)}</div>
+            container.innerHTML = cart.map((item, index) => {
+                let breakdownStr = '';
+                if (item.is_mix && item.breakdown) {
+                    const parts = Object.entries(item.breakdown).map(([prodId, qty]) => {
+                        const prodName = stokData[prodId]?.nama.replace(' (pcs)', '').replace(' (portion)', '') ?? 'Produk';
+                        return `${qty} ${prodName}`;
+                    });
+                    breakdownStr = `<div class="text-xs text-gray-500 italic mt-0.5">${parts.join(', ')}</div>`;
+                }
+
+                return `
+                    <div class="flex justify-between items-center bg-white/70 rounded-lg p-2 shadow-sm">
+                        <div class="flex-1">
+                            <div class="font-semibold text-sm text-gray-800">${escapeHtml((item.kategori ?? '-') + ' - ' + item.nama)}</div>
+                            ${breakdownStr}
+                            <div class="text-xs text-gray-500">${formatRupiah(item.harga)}</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button class="qty-btn" data-index="${index}" data-delta="-1">-</button>
+                            <span class="w-6 text-center text-sm font-medium">${item.jumlah}</span>
+                            <button class="qty-btn" data-index="${index}" data-delta="1">+</button>
+                            <button class="remove-btn" data-index="${index}"><i class="fas fa-trash-alt text-sm"></i></button>
+                        </div>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <button class="qty-btn" data-id="${item.id}" data-delta="-1">-</button>
-                        <span class="w-6 text-center text-sm font-medium">${item.jumlah}</span>
-                        <button class="qty-btn" data-id="${item.id}" data-delta="1">+</button>
-                        <button class="remove-btn" data-id="${item.id}"><i class="fas fa-trash-alt text-sm"></i></button>
-                    </div>
-                </div>
-            `).join('');
+                `;
+            }).join('');
+            
             document.querySelectorAll('.qty-btn').forEach(btn => {
                 btn.removeEventListener('click', handleQtyClick);
                 btn.addEventListener('click', handleQtyClick);
@@ -802,39 +1090,42 @@
 
         function handleQtyClick(e) {
             e.stopPropagation();
-            const id = parseInt(e.currentTarget.dataset.id);
+            const index = parseInt(e.currentTarget.dataset.index);
             const delta = parseInt(e.currentTarget.dataset.delta);
-            updateJumlah(id, delta);
+            updateJumlah(index, delta);
         }
 
         function handleRemoveClick(e) {
             e.stopPropagation();
-            const id = parseInt(e.currentTarget.dataset.id);
-            removeItem(id);
+            const index = parseInt(e.currentTarget.dataset.index);
+            removeItem(index);
         }
 
-        function updateJumlah(id, delta) {
-            const item = cart.find(i => i.id === id);
+        function updateJumlah(index, delta) {
+            const item = cart[index];
             if (!item) return;
-            const stok = getStok(id);
+
             const newQty = item.jumlah + delta;
             if (newQty <= 0) {
-                cart = cart.filter(i => i.id !== id);
-                showToast(`${item.nama} dihapus`);
-            } else if (newQty > stok) {
-                showToast(`Stok hanya ${stok}`, 'error');
-                return;
+                removeItem(index);
             } else {
+                if (delta > 0) {
+                    const check = validateCartStocks(item.id, 1, item.breakdown);
+                    if (!check.valid) {
+                        showToast(check.msg, 'error');
+                        return;
+                    }
+                }
                 item.jumlah = newQty;
                 item.subtotal = item.jumlah * item.harga;
+                renderCart();
             }
-            renderCart();
         }
 
-        function removeItem(id) {
-            const item = cart.find(i => i.id === id);
+        function removeItem(index) {
+            const item = cart[index];
             if (item) {
-                cart = cart.filter(i => i.id !== id);
+                cart.splice(index, 1);
                 renderCart();
                 showToast(`${item.nama} dihapus`);
             }
@@ -903,9 +1194,24 @@
                             cabang: result.cabang
                         };
                         showStrukModal(cart, total, info);
+                        
+                        // Decrement local stocks
                         cart.forEach(item => {
-                            if (stokData[item.id]) stokData[item.id].stok -= item.jumlah;
+                            if (item.is_mix) {
+                                for (let prodId in item.breakdown) {
+                                    if (stokData[prodId]) {
+                                        stokData[prodId].stok -= item.breakdown[prodId] * item.jumlah;
+                                    }
+                                }
+                            } else {
+                                item.reseps.forEach(r => {
+                                    if (stokData[r.produk_produksi_id]) {
+                                        stokData[r.produk_produksi_id].stok -= r.jumlah * item.jumlah;
+                                    }
+                                });
+                            }
                         });
+                        
                         cart = [];
                         renderCart();
                         renderBarang();
@@ -926,15 +1232,30 @@
         }
 
         function showStrukModal(cart, total, info) {
-            const itemsHtml = cart.map(item => `
-                <div class="flex justify-between items-center py-1.5 border-b border-dashed border-gray-100 last:border-0">
-                    <div class="flex-1">
-                        <div class="font-semibold text-sm text-gray-800">${escapeHtml((item.kategori ?? '-') + ' - ' + item.nama)}</div>
-                        <div class="text-xs text-gray-500">${formatRupiah(item.harga)} × ${item.jumlah}</div>
+            const itemsHtml = cart.map(item => {
+                let breakdownText = '';
+                if (item.is_mix && item.breakdown) {
+                    const parts = Object.entries(item.breakdown).map(([prodId, qty]) => {
+                        const prodName = stokData[prodId]?.nama.replace(' (pcs)', '').replace(' (portion)', '') ?? 'Produk';
+                        return `${qty} ${prodName}`;
+                    });
+                    breakdownText = `<div class="text-[10px] text-gray-500 italic mt-0.5">(${parts.join(', ')})</div>`;
+                }
+                
+                return `
+                    <div class="py-1.5 border-b border-dashed border-gray-100 last:border-0">
+                        <div class="flex justify-between items-start">
+                            <div class="flex-1">
+                                <div class="font-semibold text-sm text-gray-800">${escapeHtml((item.kategori ?? '-') + ' - ' + item.nama)}</div>
+                                ${breakdownText}
+                                <div class="text-xs text-gray-500 mt-0.5">${formatRupiah(item.harga)} × ${item.jumlah}</div>
+                            </div>
+                            <div class="font-bold text-sm text-gray-800">${formatRupiah(item.subtotal)}</div>
+                        </div>
                     </div>
-                    <div class="font-bold text-sm text-gray-800">${formatRupiah(item.subtotal)}</div>
-                </div>
-            `).join('');
+                `;
+            }).join('');
+            
             const now = new Date();
             const tanggal = now.toLocaleDateString('id-ID', {
                 day: 'numeric',
@@ -952,7 +1273,6 @@
                         <div class="text-center border-b-2 border-dashed border-gray-200 pb-3 mb-3">
                             <div class="flex justify-center mb-2">
                                 <div class="w-12 h-12 rounded-full bg-[#FEF3E2] border-2 border-dashed border-[#E63946] flex items-center justify-center">
-                                    <img src="/images/logo.png" class="w-full h-full object-cover">
                                 </div>
                             </div>
                             <div class="font-extrabold text-xl" style="color: #FFD700; text-shadow: 1px 1px 0 #E63946;">ini jajans</div>
@@ -1025,13 +1345,13 @@
             ).values()].filter(k => k);
 
             container.innerHTML = `
-        <button class="kategori-btn ${kategoriAktif === 'all' ? 'active' : ''}" data-id="all">Semua</button>
-        ${kategoris.map(k => `
-                <button class="kategori-btn ${kategoriAktif == k.id ? 'active' : ''}" data-id="${k.id}">
-                    ${k.nama}
-                </button>
-            `).join('')}
-    `;
+                <button class="kategori-btn ${kategoriAktif === 'all' ? 'active' : ''}" data-id="all">Semua</button>
+                ${kategoris.map(k => `
+                    <button class="kategori-btn ${kategoriAktif == k.id ? 'active' : ''}" data-id="${k.id}">
+                        ${k.nama}
+                    </button>
+                `).join('')}
+            `;
 
             document.querySelectorAll('.kategori-btn').forEach(btn => {
                 btn.addEventListener('click', () => {
