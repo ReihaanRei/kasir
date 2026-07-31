@@ -27,6 +27,11 @@ class UserController extends Controller
         $user = User::with('cabang')->where('username', $request->username)->first();
 
         if ($user && Hash::check($request->password, $user->password)) {
+            // Cek apakah akun aktif
+            if (!$user->is_aktif) {
+                return back()->withErrors(['login' => 'Akun Anda telah dinonaktifkan. Silakan hubungi Administrator.']);
+            }
+
             session([
                 'user_id' => $user->id,
                 'name' => $user->name,

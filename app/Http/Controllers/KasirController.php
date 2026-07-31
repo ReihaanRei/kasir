@@ -20,9 +20,18 @@ class KasirController extends Controller
     {
         // ambil cabang dari session
         $cabangId = session('cabang_id');
+        $today = \Carbon\Carbon::today();
 
-        // ambil semua barang beserta kategori dan resep
-        $barangs = Barang::with(['kategori', 'reseps.produkProduksi'])->get();
+        // ambil semua barang beserta kategori, resep, dan promo aktif hari ini
+        $barangs = Barang::with([
+            'kategori',
+            'reseps.produkProduksi',
+            'promos' => function ($q) use ($today) {
+                $q->where('is_aktif', true)
+                  ->where('tanggal_mulai', '<=', $today)
+                  ->where('tanggal_selesai', '>=', $today);
+            }
+        ])->get();
 
         // ambil produk produksi beserta stoknya di cabang ini
         $produkProduksis = ProdukProduksi::with(['stoks' => function ($q) use ($cabangId) {
@@ -158,14 +167,70 @@ class KasirController extends Controller
             // ==========================================
             // TAHAP 3: SAVE DETAIL TRANSAKSI & KOMPOSISI
             // ==========================================
+            $today = \Carbon\Carbon::today();
+
+            // Hitung total kuantitas per barang_id di seluruh keranjang untuk promo
+            $barangTotals = [];
             foreach ($request->items as $item) {
-                $barang = Barang::findOrFail($item['id']);
+                $bId = $item['id'];
+                if (!isset($barangTotals[$bId])) {
+                    $barangTotals[$bId] = 0;
+                }
+                $barangTotals[$bId] += (int) $item['jumlah'];
+            }
+
+            // Pre-calculate pool diskon promo per barang_id jika memenuhi min_qty
+            $promoDiscountPool = [];
+            foreach ($barangTotals as $bId => $totalQty) {
+                $barang = Barang::with(['promos' => function ($q) use ($today) {
+                    $q->where('is_aktif', true)
+                      ->where('tanggal_mulai', '<=', $today)
+                      ->where('tanggal_selesai', '>=', $today);
+                }])->find($bId);
+
+                if (!$barang) continue;
+
+                $activePromo = $barang->promos->first();
+                if ($activePromo && $totalQty >= $activePromo->min_qty) {
+                    $basePrice = (float) $barang->harga;
+                    $discountableQty = $activePromo->max_qty_diskon ? min($totalQty, $activePromo->max_qty_diskon) : $totalQty;
+
+                    if ($activePromo->tipe_diskon === 'persen') {
+                        $unitDiscount = ($basePrice * $activePromo->nilai_diskon) / 100;
+                    } else {
+                        $unitDiscount = min($basePrice, (float) $activePromo->nilai_diskon);
+                    }
+
+                    $promoDiscountPool[$bId] = [
+                        'unit_discount' => $unitDiscount,
+                        'remaining_discountable_qty' => $discountableQty,
+                    ];
+                }
+            }
+
+            // Simpan detail transaksi dengan alokasi diskon promo per line item
+            foreach ($request->items as $item) {
+                $bId = $item['id'];
+                $barang = Barang::with('reseps')->findOrFail($bId);
                 
+                $itemQty = (int) $item['jumlah'];
+                $basePrice = (float) $barang->harga;
+                $originalSubtotal = $basePrice * $itemQty;
+                $itemDiscount = 0;
+
+                if (isset($promoDiscountPool[$bId]) && $promoDiscountPool[$bId]['remaining_discountable_qty'] > 0) {
+                    $qtyToDiscount = min($itemQty, $promoDiscountPool[$bId]['remaining_discountable_qty']);
+                    $itemDiscount = $promoDiscountPool[$bId]['unit_discount'] * $qtyToDiscount;
+                    $promoDiscountPool[$bId]['remaining_discountable_qty'] -= $qtyToDiscount;
+                }
+
+                $itemSubtotal = max(0, $originalSubtotal - $itemDiscount);
+
                 $detail = DetailTransaksi::create([
                     'transaksi_id' => $transaksi->id,
-                    'barang_id' => $item['id'],
-                    'jumlah' => $item['jumlah'],
-                    'subtotal' => $item['jumlah'] * $item['harga'],
+                    'barang_id' => $bId,
+                    'jumlah' => $itemQty,
+                    'subtotal' => $itemSubtotal,
                 ]);
 
                 // Simpan record konsumsi base product untuk menu ini
@@ -175,7 +240,7 @@ class KasirController extends Controller
                             DetailTransaksiKomposisi::create([
                                 'detail_transaksi_id' => $detail->id,
                                 'produk_produksi_id' => $prodId,
-                                'jumlah' => $qty * $item['jumlah']
+                                'jumlah' => $qty * $itemQty
                             ]);
                         }
                     }
@@ -184,12 +249,12 @@ class KasirController extends Controller
                         DetailTransaksiKomposisi::create([
                             'detail_transaksi_id' => $detail->id,
                             'produk_produksi_id' => $resep->produk_produksi_id,
-                            'jumlah' => $resep->jumlah * $item['jumlah']
+                            'jumlah' => $resep->jumlah * $itemQty
                         ]);
                     }
                 }
 
-                $total += $item['jumlah'] * $item['harga'];
+                $total += $itemSubtotal;
             }
 
             // ======================

@@ -781,6 +781,45 @@
             if (badge) badge.textContent = totalItems;
         }
 
+        function calculateItemPriceInfo(item) {
+            const activePromo = (item.promos && item.promos.length > 0) ? item.promos[0] : null;
+            let basePrice = item.harga;
+            let finalSubtotal = item.harga * item.jumlah;
+            let discountAmount = 0;
+            let promoApplied = false;
+            let promoMessage = '';
+
+            if (activePromo) {
+                let promoText = activePromo.tipe_diskon === 'persen' ? `${parseFloat(activePromo.nilai_diskon)}%` : `Rp ${parseInt(activePromo.nilai_diskon).toLocaleString('id-ID')}`;
+                
+                if (item.jumlah >= activePromo.min_qty) {
+                    const discountableQty = activePromo.max_qty_diskon ? Math.min(item.jumlah, activePromo.max_qty_diskon) : item.jumlah;
+                    let unitDiscount = 0;
+                    if (activePromo.tipe_diskon === 'persen') {
+                        unitDiscount = (basePrice * activePromo.nilai_diskon) / 100;
+                    } else {
+                        unitDiscount = Math.min(basePrice, activePromo.nilai_diskon);
+                    }
+                    discountAmount = unitDiscount * discountableQty;
+                    finalSubtotal = Math.max(0, (basePrice * item.jumlah) - discountAmount);
+                    promoApplied = true;
+                    promoMessage = `Hemat ${formatRupiah(discountAmount)} (${activePromo.nama_promo})`;
+                } else {
+                    const sisa = activePromo.min_qty - item.jumlah;
+                    promoMessage = `Beli ${sisa} lagi untuk diskon ${promoText} (${activePromo.nama_promo})`;
+                }
+            }
+
+            return {
+                basePrice,
+                finalSubtotal,
+                discountAmount,
+                promoApplied,
+                promoMessage,
+                activePromo
+            };
+        }
+
         function renderBarang() {
             const search = document.getElementById('searchBarang')?.value.toLowerCase() || '';
             const container = document.getElementById('barangContainer');
@@ -814,14 +853,37 @@
                 const maxStock = getMenuMaxStock(item);
                 const isLowStock = maxStock <= 5 && maxStock > 0;
                 const outOfStock = maxStock === 0;
+                const activePromo = (item.promos && item.promos.length > 0) ? item.promos[0] : null;
+
+                let promoBadge = '';
+                let priceDisplay = formatRupiah(item.harga);
+
+                if (activePromo) {
+                    let diskonLabel = activePromo.tipe_diskon === 'persen' ? `${parseFloat(activePromo.nilai_diskon)}%` : `Rp ${parseInt(activePromo.nilai_diskon).toLocaleString('id-ID')}`;
+                    promoBadge = `<div class="absolute top-2 right-2 bg-[#E63946] text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md animate-pulse z-10">🔥 Promo ${diskonLabel}</div>`;
+                    
+                    if (activePromo.min_qty > 1) {
+                        priceDisplay = `<span class="text-[#E63946] font-bold">${formatRupiah(item.harga)}</span> <span class="text-[10px] text-gray-500 font-normal block">(Min. ${activePromo.min_qty} pcs)</span>`;
+                    } else {
+                        let discountedUnitPrice = item.harga;
+                        if (activePromo.tipe_diskon === 'persen') {
+                            discountedUnitPrice = Math.max(0, item.harga - (item.harga * activePromo.nilai_diskon / 100));
+                        } else {
+                            discountedUnitPrice = Math.max(0, item.harga - activePromo.nilai_diskon);
+                        }
+                        priceDisplay = `<span class="line-through text-gray-400 text-xs mr-1">${formatRupiah(item.harga)}</span><span class="text-[#E63946] font-bold">${formatRupiah(discountedUnitPrice)}</span>`;
+                    }
+                }
+
                 return `
-                    <div class="product-card ${outOfStock ? 'opacity-70 cursor-not-allowed' : ''}" data-id="${item.id}">
+                    <div class="product-card relative ${outOfStock ? 'opacity-70 cursor-not-allowed' : ''}" data-id="${item.id}">
+                        ${promoBadge}
                         <div class="product-image">
                             ${item.gambar ? `<img src="/storage/${item.gambar}" alt="${item.nama}">` : `<i class="fas fa-utensils"></i>`}
                         </div>
                         <div class="product-info">
                             <div class="product-name">${escapeHtml((item.kategori?.nama ?? '-') + ' - ' + item.nama)}</div>
-                            <div class="product-price">${formatRupiah(item.harga)}</div>
+                            <div class="product-price">${priceDisplay}</div>
                             <div class="flex justify-between items-center text-xs mt-1">
                                 <span class="${isLowStock ? 'stok-menipis' : outOfStock ? 'text-gray-400' : 'text-green-600'}">
                                     <i class="fas ${outOfStock ? 'fa-times-circle' : (isLowStock ? 'fa-exclamation-triangle' : 'fa-check-circle')} mr-1"></i>Stok: ${maxStock}
@@ -985,7 +1047,6 @@
             const existing = cart.find(i => i.id === barangId && JSON.stringify(i.breakdown) === JSON.stringify(breakdown));
             if (existing) {
                 existing.jumlah++;
-                existing.subtotal = existing.jumlah * existing.harga;
             } else {
                 cart.push({
                     id: barang.id,
@@ -995,8 +1056,8 @@
                     jumlah: 1,
                     is_mix: true,
                     breakdown: breakdown,
-                    subtotal: barang.harga,
-                    reseps: barang.reseps
+                    reseps: barang.reseps,
+                    promos: barang.promos || []
                 });
             }
             renderCart();
@@ -1018,7 +1079,6 @@
                 const existing = cart.find(i => i.id === id);
                 if (existing) {
                     existing.jumlah++;
-                    existing.subtotal = existing.jumlah * existing.harga;
                 } else {
                     cart.push({
                         id: barang.id,
@@ -1028,8 +1088,8 @@
                         jumlah: 1,
                         is_mix: false,
                         breakdown: null,
-                        subtotal: barang.harga,
-                        reseps: barang.reseps
+                        reseps: barang.reseps,
+                        promos: barang.promos || []
                     });
                 }
                 renderCart();
@@ -1047,7 +1107,74 @@
                 updateCartBadge();
                 return;
             }
+
+            // Hitung total kuantitas per barang_id di seluruh keranjang untuk mengecek promo
+            const barangTotalQtys = {};
+            cart.forEach(item => {
+                if (!barangTotalQtys[item.id]) barangTotalQtys[item.id] = 0;
+                barangTotalQtys[item.id] += item.jumlah;
+            });
+
+            // Pre-calculate promo pool per barang_id
+            const barangPromoPools = {};
+            for (let bId in barangTotalQtys) {
+                const totalQty = barangTotalQtys[bId];
+                const barang = daftarBarang.find(b => b.id == bId);
+                const activePromo = (barang && barang.promos && barang.promos.length > 0) ? barang.promos[0] : null;
+
+                if (activePromo) {
+                    let promoText = activePromo.tipe_diskon === 'persen' ? `${parseFloat(activePromo.nilai_diskon)}%` : `Rp ${parseInt(activePromo.nilai_diskon).toLocaleString('id-ID')}`;
+                    if (totalQty >= activePromo.min_qty) {
+                        const discountableQty = activePromo.max_qty_diskon ? Math.min(totalQty, activePromo.max_qty_diskon) : totalQty;
+                        let unitDiscount = 0;
+                        if (activePromo.tipe_diskon === 'persen') {
+                            unitDiscount = (barang.harga * activePromo.nilai_diskon) / 100;
+                        } else {
+                            unitDiscount = Math.min(barang.harga, activePromo.nilai_diskon);
+                        }
+                        barangPromoPools[bId] = {
+                            activePromo,
+                            unitDiscount,
+                            remainingDiscountableQty: discountableQty,
+                            promoApplied: true,
+                            promoText
+                        };
+                    } else {
+                        const sisa = activePromo.min_qty - totalQty;
+                        barangPromoPools[bId] = {
+                            activePromo,
+                            unitDiscount: 0,
+                            remainingDiscountableQty: 0,
+                            promoApplied: false,
+                            sisa,
+                            promoText
+                        };
+                    }
+                }
+            }
+
             container.innerHTML = cart.map((item, index) => {
+                const pool = barangPromoPools[item.id];
+                let itemDiscount = 0;
+                let promoApplied = false;
+                let promoMessage = '';
+
+                if (pool) {
+                    if (pool.promoApplied && pool.remainingDiscountableQty > 0) {
+                        const qtyToDiscount = Math.min(item.jumlah, pool.remainingDiscountableQty);
+                        itemDiscount = pool.unitDiscount * qtyToDiscount;
+                        pool.remainingDiscountableQty -= qtyToDiscount;
+                        promoApplied = itemDiscount > 0;
+                        if (promoApplied) {
+                            promoMessage = `Hemat ${formatRupiah(itemDiscount)} (${pool.activePromo.nama_promo})`;
+                        }
+                    } else if (!pool.promoApplied) {
+                        promoMessage = `Beli ${pool.sisa} pcs lagi untuk diskon ${pool.promoText} (${pool.activePromo.nama_promo})`;
+                    }
+                }
+
+                item.subtotal = Math.max(0, (item.harga * item.jumlah) - itemDiscount);
+
                 let breakdownStr = '';
                 if (item.is_mix && item.breakdown) {
                     const parts = Object.entries(item.breakdown).map(([prodId, qty]) => {
@@ -1057,12 +1184,27 @@
                     breakdownStr = `<div class="text-xs text-gray-500 italic mt-0.5">${parts.join(', ')}</div>`;
                 }
 
+                let promoInfoHtml = '';
+                if (pool && pool.activePromo) {
+                    if (promoApplied) {
+                        promoInfoHtml = `<div class="text-[11px] text-emerald-600 font-bold flex items-center gap-1 mt-0.5"><i class="fas fa-tag"></i> ${promoMessage}</div>`;
+                    } else if (!pool.promoApplied) {
+                        promoInfoHtml = `<div class="text-[11px] text-amber-600 font-semibold flex items-center gap-1 mt-0.5"><i class="fas fa-info-circle"></i> ${promoMessage}</div>`;
+                    }
+                }
+
+                let priceDisplay = formatRupiah(item.harga * item.jumlah);
+                if (promoApplied) {
+                    priceDisplay = `<span class="line-through text-gray-400 text-xs mr-1">${formatRupiah(item.harga * item.jumlah)}</span> <span class="font-bold text-[#E63946]">${formatRupiah(item.subtotal)}</span>`;
+                }
+
                 return `
-                    <div class="flex justify-between items-center bg-white/70 rounded-lg p-2 shadow-sm">
-                        <div class="flex-1">
+                    <div class="flex justify-between items-center bg-white/70 rounded-lg p-2.5 shadow-sm border border-gray-100">
+                        <div class="flex-1 pr-2">
                             <div class="font-semibold text-sm text-gray-800">${escapeHtml((item.kategori ?? '-') + ' - ' + item.nama)}</div>
                             ${breakdownStr}
-                            <div class="text-xs text-gray-500">${formatRupiah(item.harga)}</div>
+                            ${promoInfoHtml}
+                            <div class="text-xs text-gray-500 mt-0.5">${priceDisplay}</div>
                         </div>
                         <div class="flex items-center gap-2">
                             <button class="qty-btn" data-index="${index}" data-delta="-1">-</button>
@@ -1232,7 +1374,17 @@
         }
 
         function showStrukModal(cart, total, info) {
+            let subtotalKotor = 0;
+            let totalDiskon = 0;
+
             const itemsHtml = cart.map(item => {
+                const grossPrice = item.harga * item.jumlah;
+                subtotalKotor += grossPrice;
+                const itemDiscount = grossPrice - item.subtotal;
+                if (itemDiscount > 0) {
+                    totalDiskon += itemDiscount;
+                }
+
                 let breakdownText = '';
                 if (item.is_mix && item.breakdown) {
                     const parts = Object.entries(item.breakdown).map(([prodId, qty]) => {
@@ -1241,16 +1393,30 @@
                     });
                     breakdownText = `<div class="text-[10px] text-gray-500 italic mt-0.5">(${parts.join(', ')})</div>`;
                 }
+
+                let discountRowHtml = '';
+                if (itemDiscount > 0) {
+                    discountRowHtml = `
+                        <div class="text-[10px] text-emerald-600 font-semibold flex justify-between mt-0.5">
+                            <span>Diskon Promo</span>
+                            <span>-${formatRupiah(itemDiscount)}</span>
+                        </div>
+                    `;
+                }
                 
                 return `
                     <div class="py-1.5 border-b border-dashed border-gray-100 last:border-0">
                         <div class="flex justify-between items-start">
-                            <div class="flex-1">
+                            <div class="flex-1 pr-2">
                                 <div class="font-semibold text-sm text-gray-800">${escapeHtml((item.kategori ?? '-') + ' - ' + item.nama)}</div>
                                 ${breakdownText}
                                 <div class="text-xs text-gray-500 mt-0.5">${formatRupiah(item.harga)} × ${item.jumlah}</div>
+                                ${discountRowHtml}
                             </div>
-                            <div class="font-bold text-sm text-gray-800">${formatRupiah(item.subtotal)}</div>
+                            <div class="font-bold text-sm text-gray-800 text-right">
+                                ${itemDiscount > 0 ? `<div class="line-through text-gray-400 text-xs">${formatRupiah(grossPrice)}</div>` : ''}
+                                ${formatRupiah(item.subtotal)}
+                            </div>
                         </div>
                     </div>
                 `;
@@ -1266,15 +1432,28 @@
                 hour: '2-digit',
                 minute: '2-digit'
             });
+
+            let summaryHtml = '';
+            if (totalDiskon > 0) {
+                summaryHtml = `
+                    <div class="space-y-1 mb-2">
+                        <div class="flex justify-between items-center text-xs text-gray-500">
+                            <span>Subtotal</span>
+                            <span>${formatRupiah(subtotalKotor)}</span>
+                        </div>
+                        <div class="flex justify-between items-center text-xs text-emerald-600 font-bold">
+                            <span>Total Diskon Promo</span>
+                            <span>-${formatRupiah(totalDiskon)}</span>
+                        </div>
+                    </div>
+                `;
+            }
+
             const strukContent = document.getElementById('strukContent');
             if (strukContent) {
                 strukContent.innerHTML = `
                     <div class="struk-paper">
                         <div class="text-center border-b-2 border-dashed border-gray-200 pb-3 mb-3">
-                            <div class="flex justify-center mb-2">
-                                <div class="w-12 h-12 rounded-full bg-[#FEF3E2] border-2 border-dashed border-[#E63946] flex items-center justify-center">
-                                </div>
-                            </div>
                             <div class="font-extrabold text-xl" style="color: #FFD700; text-shadow: 1px 1px 0 #E63946;">ini jajans</div>
                             <div class="text-xs text-gray-500 mt-0.5">Homemade Dimsum & Made with Love ❤️</div>
                             <div class="text-xs text-gray-400 mt-2">📍 ${info.cabang}</div>
@@ -1290,7 +1469,9 @@
                             <div class="mt-1 space-y-1 max-h-48 overflow-y-auto">${itemsHtml}</div>
                         </div>
                         <div class="border-t-2 border-dashed border-gray-200 pt-3 mb-3">
-                            <div class="flex justify-between items-center"><span class="font-bold text-gray-800">TOTAL</span><div class="text-right"><span class="font-extrabold text-xl text-[#E63946]">${formatRupiah(total)}</span></div></div>
+                            ${summaryHtml}
+                            <div class="flex justify-between items-center"><span class="font-bold text-gray-800">TOTAL BAYAR</span><div class="text-right"><span class="font-extrabold text-xl text-[#E63946]">${formatRupiah(total)}</span></div></div>
+                            ${totalDiskon > 0 ? `<div class="text-right text-[11px] text-emerald-600 font-bold mt-1">🎉 Anda Hemat ${formatRupiah(totalDiskon)}</div>` : ''}
                         </div>
                         <div class="text-center border-t-2 border-dashed border-gray-200 pt-3">
                             <div class="text-xs text-gray-500">Terima kasih 🙏</div>
@@ -1376,7 +1557,7 @@
     <script>
         @if (session('success'))
             Toastify({
-                text: "{{ session('success') }}",
+                text: {!! json_encode(session('success')) !!},
                 duration: 4000,
                 close: true,
                 gravity: "top",
@@ -1390,7 +1571,7 @@
 
         @if (session('error'))
             Toastify({
-                text: "{{ session('error') }}",
+                text: {!! json_encode(session('error')) !!},
                 duration: 4000,
                 close: true,
                 gravity: "top",

@@ -11,9 +11,13 @@ class User extends Authenticatable
 
     protected $table = 'users';
 
-    protected $fillable = ['name', 'username', 'password', 'role', 'cabang_id'];
+    protected $fillable = ['name', 'username', 'password', 'role', 'cabang_id', 'is_aktif'];
 
     protected $hidden = ['password'];
+
+    protected $casts = [
+        'is_aktif' => 'boolean',
+    ];
 
     // helper role
     public function isAdmin()

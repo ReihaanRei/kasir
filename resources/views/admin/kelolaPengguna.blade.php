@@ -7,7 +7,7 @@
     <div class="flex flex-wrap justify-between items-center mb-6">
         <div>
             <h2 class="text-2xl md:text-3xl font-bold text-gray-800">👥 Kelola Pengguna</h2>
-            <p class="text-gray-500">Tambah, edit, atau hapus akun kasir & admin</p>
+            <p class="text-gray-500">Kelola status dan akun pegawai (Tambah, Edit, & Aktif/Nonaktif)</p>
         </div>
         <button id="btnTambahPengguna"
             class="bg-[#E63946] hover:bg-red-700 text-white font-bold py-2.5 px-6 rounded-full shadow-md flex items-center gap-2 transition-all btn-hover mt-3 md:mt-0">
@@ -16,32 +16,50 @@
     </div>
 
     <!-- Statistik singkat -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 mb-6">
         <div class="glass-card p-4 flex items-center gap-3">
-            <div class="w-12 h-12 rounded-full bg-[#E63946]/10 flex items-center justify-center">
-                <i class="fas fa-users text-2xl text-[#E63946]"></i>
+            <div class="w-10 h-10 rounded-full bg-[#E63946]/10 flex items-center justify-center shrink-0">
+                <i class="fas fa-users text-xl text-[#E63946]"></i>
             </div>
             <div>
-                <p class="text-gray-500 text-sm">Total Pengguna</p>
-                <p class="text-2xl font-bold text-gray-800">{{ $totalUsers }}</p>
+                <p class="text-gray-500 text-xs font-medium">Total Pegawai</p>
+                <p class="text-xl font-bold text-gray-800">{{ $totalUsers }}</p>
             </div>
         </div>
         <div class="glass-card p-4 flex items-center gap-3">
-            <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
-                <i class="fas fa-user-tie text-2xl text-blue-600"></i>
+            <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+                <i class="fas fa-user-tie text-xl text-blue-600"></i>
             </div>
             <div>
-                <p class="text-gray-500 text-sm">Admin</p>
-                <p class="text-2xl font-bold text-gray-800">{{ $totalAdmin }}</p>
+                <p class="text-gray-500 text-xs font-medium">Admin</p>
+                <p class="text-xl font-bold text-gray-800">{{ $totalAdmin }}</p>
             </div>
         </div>
         <div class="glass-card p-4 flex items-center gap-3">
-            <div class="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
-                <i class="fas fa-user text-2xl text-green-600"></i>
+            <div class="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center shrink-0">
+                <i class="fas fa-user text-xl text-purple-600"></i>
             </div>
             <div>
-                <p class="text-gray-500 text-sm">Kasir</p>
-                <p class="text-2xl font-bold text-gray-800">{{ $totalKasir }}</p>
+                <p class="text-gray-500 text-xs font-medium">Kasir</p>
+                <p class="text-xl font-bold text-gray-800">{{ $totalKasir }}</p>
+            </div>
+        </div>
+        <div class="glass-card p-4 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
+                <i class="fas fa-user-check text-xl text-emerald-600"></i>
+            </div>
+            <div>
+                <p class="text-gray-500 text-xs font-medium">Pegawai Aktif</p>
+                <p class="text-xl font-bold text-emerald-600">{{ $totalAktif }}</p>
+            </div>
+        </div>
+        <div class="glass-card p-4 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
+                <i class="fas fa-user-slash text-xl text-red-600"></i>
+            </div>
+            <div>
+                <p class="text-gray-500 text-xs font-medium">Nonaktif (Resign)</p>
+                <p class="text-xl font-bold text-red-600">{{ $totalNonaktif }}</p>
             </div>
         </div>
     </div>
@@ -63,7 +81,7 @@
                 <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
                 <input type="text" name="search" value="{{ request('search') }}"
                     placeholder="Cari nama atau username..."
-                    class="pl-10 pr-4 py-2.5 rounded-full border border-gray-300 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none w-full bg-white/80 transition-all">
+                    class="pl-10 pr-4 py-2.5 rounded-full border border-gray-300 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none w-full bg-white/80 transition-all text-sm">
             </div>
             <div class="flex flex-wrap gap-2">
                 <select name="role"
@@ -83,7 +101,14 @@
                     @endforeach
                 </select>
 
-                @if (request('search') || request('role') != 'all' || request('cabang') != 'all')
+                <select name="status"
+                    class="border border-gray-300 rounded-full px-4 py-2.5 bg-white/80 text-sm focus:border-[#E63946] focus:ring-1 focus:ring-[#E63946] outline-none">
+                    <option value="all">Semua Status</option>
+                    <option value="1" {{ request('status') === '1' ? 'selected' : '' }}>🟢 Aktif (Bekerja)</option>
+                    <option value="0" {{ request('status') === '0' ? 'selected' : '' }}>🔴 Nonaktif</option>
+                </select>
+
+                @if (request('search') || request('role') != 'all' || request('cabang') != 'all' || request('status') != 'all')
                     <a href="{{ url('/adminKelolaPengguna') }}"
                         class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2.5 rounded-full text-sm transition flex items-center gap-2">
                         <i class="fas fa-times"></i> Reset
@@ -109,62 +134,77 @@
                         <th class="py-3 px-4">Username</th>
                         <th class="py-3 px-4">Role</th>
                         <th class="py-3 px-4">Cabang</th>
+                        <th class="py-3 px-4">Status Pekerjaan</th>
                         <th class="py-3 px-4 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($users as $user)
-                        <tr class="border-b border-gray-100 hover:bg-white/40 transition group">
-                            <td class="py-3 px-4 font-mono text-xs">#{{ $user->id }}</td>
+                        <tr class="border-b border-gray-100 hover:bg-white/40 transition group {{ !$user->is_aktif ? 'bg-gray-50/60' : '' }}">
+                            <td class="py-3 px-4 font-mono text-xs text-gray-500">#{{ $user->id }}</td>
                             <td class="py-3 px-4">
                                 <div class="flex items-center gap-2">
-                                    <div class="w-8 h-8 rounded-full bg-[#E63946]/10 flex items-center justify-center">
-                                        <i class="fas fa-user text-xs text-[#E63946]"></i>
+                                    <div class="w-8 h-8 rounded-full {{ $user->is_aktif ? 'bg-[#E63946]/10 text-[#E63946]' : 'bg-gray-200 text-gray-400' }} flex items-center justify-center">
+                                        <i class="fas {{ $user->is_aktif ? 'fa-user' : 'fa-user-slash' }} text-xs"></i>
                                     </div>
                                     <div>
-                                        <div class="font-semibold text-gray-800">{{ $user->name }}</div>
+                                        <div class="font-semibold {{ $user->is_aktif ? 'text-gray-800' : 'text-gray-400 line-through' }}">{{ $user->name }}</div>
                                     </div>
                                 </div>
                             </td>
                             <td class="py-3 px-4">
-                                <span class="text-gray-700">{{ $user->username }}</span>
+                                <span class="font-mono text-xs {{ $user->is_aktif ? 'text-gray-700' : 'text-gray-400' }}">{{ $user->username }}</span>
                             </td>
                             <td class="py-3 px-4">
                                 <span
-                                    class="px-2 py-1 rounded-full text-xs font-semibold 
-                                    {{ $user->role == 'admin' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700' }}">
-                                    <i class="fas {{ $user->role == 'admin' ? 'fa-user-tie' : 'fa-user-check' }} mr-1"></i>
+                                    class="px-2.5 py-1 rounded-full text-xs font-semibold 
+                                    {{ $user->role == 'admin' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700' }}">
+                                    <i class="fas {{ $user->role == 'admin' ? 'fa-user-tie' : 'fa-user' }} mr-1"></i>
                                     {{ ucfirst($user->role) }}
                                 </span>
                             </td>
                             <td class="py-3 px-4">
-                                <span class="text-sm text-gray-600">
+                                <span class="text-xs text-gray-600">
                                     <i class="fas fa-store text-[#E63946] mr-1"></i>
                                     {{ $user->cabang->nama ?? '-' }}
                                 </span>
-                            <td>
+                            </td>
+                            <td class="py-3 px-4">
+                                @if($user->is_aktif)
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                        Aktif (Bekerja)
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700">
+                                        <span class="w-2 h-2 rounded-full bg-red-500"></span>
+                                        Nonaktif
+                                    </span>
+                                @endif
+                            </td>
                             <td class="py-3 px-4 text-center">
                                 <div class="flex items-center justify-center gap-2">
                                     <button
-                                        onclick='openModalEdit({{ $user->id }}, "{{ addslashes($user->name) }}", "{{ $user->username }}", "{{ $user->role }}", {{ $user->cabang_id ?? 'null' }})'
-                                        class="w-8 h-8 rounded-full bg-blue-50 text-blue-500 hover:bg-blue-500 hover:text-white transition flex items-center justify-center">
-                                        <i class="fas fa-edit text-sm"></i>
+                                        onclick='openModalEdit({{ $user->id }}, "{{ addslashes($user->name) }}", "{{ $user->username }}", "{{ $user->role }}", {{ $user->cabang_id ?? "null" }}, {{ $user->is_aktif ? 1 : 0 }})'
+                                        class="w-8 h-8 rounded-full bg-blue-50 text-blue-600 hover:bg-blue-500 hover:text-white transition flex items-center justify-center"
+                                        title="Edit Pengguna">
+                                        <i class="fas fa-edit text-xs"></i>
                                     </button>
-                                    <form action="{{ url('/adminKelolaPengguna/delete/' . $user->id) }}" method="POST"
-                                        class="inline delete-form"
-                                        onsubmit="return confirmDelete(event, '{{ addslashes($user->name) }}')">
+                                    
+                                    <form action="{{ url('/adminKelolaPengguna/toggle-status/' . $user->id) }}" method="POST" class="inline">
                                         @csrf
                                         <button type="submit"
-                                            class="w-8 h-8 rounded-full bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition flex items-center justify-center">
-                                            <i class="fas fa-trash-alt text-sm"></i>
+                                            class="w-8 h-8 rounded-full {{ $user->is_aktif ? 'bg-amber-50 text-amber-600 hover:bg-amber-500' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-500' }} hover:text-white transition flex items-center justify-center"
+                                            title="{{ $user->is_aktif ? 'Nonaktifkan Pengguna' : 'Aktifkan Kembali Pengguna' }}">
+                                            <i class="fas {{ $user->is_aktif ? 'fa-user-slash' : 'fa-user-check' }} text-xs"></i>
                                         </button>
                                     </form>
                                 </div>
-                        <tr>
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center py-12">
+                            <td colspan="7" class="text-center py-12">
                                 <div class="flex flex-col items-center gap-3">
                                     <i class="fas fa-users-slash text-5xl text-gray-300"></i>
                                     <p class="text-gray-400">Belum ada data pengguna</p>
@@ -196,7 +236,7 @@
             <div class="flex justify-between items-center mb-5">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-[#E63946]/10 flex items-center justify-center">
-                        <i class="fas fa-user-plus text-[#E63946]"></i>
+                        <i class="fas fa-user-cog text-[#E63946]"></i>
                     </div>
                     <h3 class="text-xl font-bold text-gray-800" id="modalTitle">Tambah Pengguna</h3>
                 </div>
@@ -212,55 +252,65 @@
 
                 <div class="space-y-4">
                     <div>
-                        <label class="block text-gray-700 font-semibold mb-2">
+                        <label class="block text-gray-700 font-semibold mb-2 text-sm">
                             <i class="fas fa-user mr-2 text-[#E63946]"></i> Nama Lengkap
                         </label>
                         <input type="text" name="name" id="fullname" required
-                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition"
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition text-sm"
                             placeholder="Masukkan nama lengkap">
                     </div>
 
                     <div>
-                        <label class="block text-gray-700 font-semibold mb-2">
+                        <label class="block text-gray-700 font-semibold mb-2 text-sm">
                             <i class="fas fa-at mr-2 text-[#E63946]"></i> Username
                         </label>
                         <input type="text" name="username" id="username" required
-                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition"
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition text-sm"
                             placeholder="Masukkan username">
                     </div>
 
                     <div id="passwordField">
-                        <label class="block text-gray-700 font-semibold mb-2">
+                        <label class="block text-gray-700 font-semibold mb-2 text-sm">
                             <i class="fas fa-lock mr-2 text-[#E63946]"></i> Password
                         </label>
                         <input type="password" name="password" id="password"
-                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition"
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition text-sm"
                             placeholder="Masukkan password">
-                        <p class="text-xs text-gray-400 mt-1" id="passwordHint">Kosongkan jika tidak mengubah password
-                            (untuk edit)</p>
+                        <p class="text-xs text-gray-400 mt-1" id="passwordHint">Kosongkan jika tidak mengubah password</p>
                     </div>
 
                     <div>
-                        <label class="block text-gray-700 font-semibold mb-2">
+                        <label class="block text-gray-700 font-semibold mb-2 text-sm">
                             <i class="fas fa-tag mr-2 text-[#E63946]"></i> Role
                         </label>
                         <select name="role" id="role"
-                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition">
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition text-sm">
                             <option value="kasir">👤 Kasir</option>
                             <option value="admin">👑 Admin</option>
                         </select>
                     </div>
 
                     <div>
-                        <label class="block text-gray-700 font-semibold mb-2">
+                        <label class="block text-gray-700 font-semibold mb-2 text-sm">
                             <i class="fas fa-store mr-2 text-[#E63946]"></i> Cabang
                         </label>
                         <select name="cabang_id" id="cabang"
-                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition">
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition text-sm">
                             <option value="">-- Pilih Cabang --</option>
                             @foreach ($cabangs as $cab)
                                 <option value="{{ $cab->id }}">{{ $cab->nama }}</option>
                             @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-gray-700 font-semibold mb-2 text-sm">
+                            <i class="fas fa-[#E63946] fa-toggle-on mr-2 text-[#E63946]"></i> Status Pekerjaan
+                        </label>
+                        <select name="is_aktif" id="is_aktif"
+                            class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition text-sm">
+                            <option value="1">🟢 Aktif (Masih Bekerja)</option>
+                            <option value="0">🔴 Nonaktif (Sudah Tidak Bekerja)</option>
                         </select>
                     </div>
                 </div>
@@ -445,6 +495,7 @@
         const passwordHint = document.getElementById('passwordHint');
         const form = document.getElementById('formUser');
         const submitBtn = document.getElementById('submitBtn');
+        const isAktifSelect = document.getElementById('is_aktif');
 
         function openModalAdd() {
             modalTitle.innerText = 'Tambah Pengguna';
@@ -456,6 +507,7 @@
             passwordHint.innerText = 'Password wajib diisi untuk pengguna baru';
             roleSelect.value = 'kasir';
             cabangSelect.value = '';
+            isAktifSelect.value = '1';
             form.action = '{{ url('/adminKelolaPengguna/store') }}';
 
             modal.classList.remove('invisible', 'opacity-0');
@@ -463,7 +515,7 @@
             document.body.style.overflow = 'hidden';
         }
 
-        function openModalEdit(id, name, username, role, cabangId) {
+        function openModalEdit(id, name, username, role, cabangId, isAktif) {
             modalTitle.innerText = 'Edit Pengguna';
             editIdInput.value = id;
             fullnameInput.value = name;
@@ -472,7 +524,8 @@
             passwordInput.required = false;
             passwordHint.innerText = 'Kosongkan jika tidak ingin mengubah password';
             roleSelect.value = role;
-            cabangSelect.value = cabangId;
+            cabangSelect.value = cabangId || '';
+            isAktifSelect.value = isAktif ? '1' : '0';
             form.action = '{{ url('/adminKelolaPengguna/update') }}';
 
             modal.classList.remove('invisible', 'opacity-0');
@@ -507,7 +560,6 @@
                 return;
             }
 
-            // 🔥 PERBAIKAN DI SINI
             if (roleSelect.value === 'kasir' && !cabangSelect.value) {
                 e.preventDefault();
                 showToast('Kasir wajib pilih cabang', true);
@@ -523,16 +575,6 @@
 
             setButtonLoading(submitBtn, true);
         });
-
-        // Konfirmasi delete dengan loading
-        function confirmDelete(event, userName) {
-            event.preventDefault();
-            if (confirm(`Yakin ingin menghapus pengguna "${userName}"?`)) {
-                showGlobalLoading('Menghapus pengguna...');
-                event.target.submit();
-            }
-            return false;
-        }
 
         // Loading untuk pencarian
         const searchForm = document.getElementById('searchForm');

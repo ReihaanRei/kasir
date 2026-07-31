@@ -51,4 +51,9 @@ class Barang extends Model
     {
         return $this->hasMany(Resep::class, 'barang_id');
     }
+
+    public function promos()
+    {
+        return $this->hasMany(Promo::class, 'barang_id');
+    }
 }

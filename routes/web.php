@@ -29,7 +29,7 @@ Route::get('/adminLaporanPenjualan', [AdminController::class, 'laporan']);
 
 Route::post('/adminKelolaPengguna/store', [AdminController::class, 'storeUser']);
 Route::post('/adminKelolaPengguna/update', [AdminController::class, 'updateUser']);
-Route::post('/adminKelolaPengguna/delete/{id}', [AdminController::class, 'deleteUser']);
+Route::post('/adminKelolaPengguna/toggle-status/{id}', [AdminController::class, 'toggleStatusUser']);
 
 Route::post('/adminKelolaCabang/store', [AdminController::class, 'storeCabang']);
 Route::post('/adminKelolaCabang/update', [AdminController::class, 'updateCabang']);
@@ -51,7 +51,14 @@ Route::post('/adminKelolaBahan/store', [AdminController::class, 'storeBahanBaku'
 Route::post('/adminKelolaBahan/update', [AdminController::class, 'updateBahanBaku']);
 Route::post('/adminKelolaBahan/delete/{id}', [AdminController::class, 'deleteBahanBaku']);
 
+Route::get('/adminKelolaPromo', [AdminController::class, 'promo']);
+Route::post('/adminKelolaPromo/store', [AdminController::class, 'storePromo']);
+Route::post('/adminKelolaPromo/update', [AdminController::class, 'updatePromo']);
+Route::post('/adminKelolaPromo/delete/{id}', [AdminController::class, 'deletePromo']);
+Route::post('/adminKelolaPromo/toggle-status/{id}', [AdminController::class, 'toggleStatusPromo']);
+
 Route::get('/admin/laporan/export', [AdminController::class, 'exportCsv']);
+Route::get('/admin/laporan/export-pdf', [AdminController::class, 'exportPdf']);
 
 // ================== KASIR ==================
 Route::get('/kasir/transaksi', [KasirController::class, 'transaksi']);

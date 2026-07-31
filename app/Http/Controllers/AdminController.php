@@ -11,8 +11,10 @@ use App\Models\StokHistory;
 use App\Models\Transaksi;
 use App\Models\DetailTransaksi;
 use App\Models\Kategori;
+use App\Models\Promo;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -305,10 +307,17 @@ class AdminController extends Controller
             $query->where('cabang_id', $request->cabang);
         }
 
+        // 🟢 FILTER STATUS
+        if ($request->status && $request->status != 'all') {
+            $query->where('is_aktif', $request->status == '1' ? 1 : 0);
+        }
+
         // 📊 Data untuk statistik
         $totalUsers = User::count();
         $totalAdmin = User::where('role', 'admin')->count();
         $totalKasir = User::where('role', 'kasir')->count();
+        $totalAktif = User::where('is_aktif', true)->count();
+        $totalNonaktif = User::where('is_aktif', false)->count();
 
         // 📄 Data dengan pagination (10 per halaman)
         $users = $query->latest()->paginate(10);
@@ -323,10 +332,13 @@ class AdminController extends Controller
         if ($request->cabang && $request->cabang != 'all') {
             $users->appends(['cabang' => $request->cabang]);
         }
+        if ($request->status && $request->status != 'all') {
+            $users->appends(['status' => $request->status]);
+        }
 
         $cabangs = Cabang::all();
 
-        return view('admin.kelolaPengguna', compact('users', 'cabangs', 'totalUsers', 'totalAdmin', 'totalKasir'));
+        return view('admin.kelolaPengguna', compact('users', 'cabangs', 'totalUsers', 'totalAdmin', 'totalKasir', 'totalAktif', 'totalNonaktif'));
     }
 
     public function stok(Request $request)
@@ -548,30 +560,46 @@ class AdminController extends Controller
         // 🔥 TRANSFORM DATA (UNTUK FRONTEND)
         // ======================
         $transaksis = $transaksisRaw->map(function ($t) {
+            $totalKotor = $t->details->sum(function ($d) {
+                return ($d->barang->harga ?? 0) * $d->jumlah;
+            });
+            $totalDiskon = max(0, $totalKotor - $t->total_harga);
+
             return [
                 'id' => 'TRX-' . str_pad($t->id, 5, '0', STR_PAD_LEFT),
                 'tanggal' => Carbon::parse($t->tanggal_transaksi)->format('Y-m-d H:i'),
                 'kasir' => $t->kasir->name ?? '-',
                 'cabang' => $t->cabang->nama ?? '-',
                 'cabang_id' => $t->id_cabang,
+                'total_kotor' => $totalKotor,
+                'total_diskon' => $totalDiskon,
                 'total' => $t->total_harga,
 
                 // 🔥 DETAIL UNTUK MODAL
                 'items_detail' => $t->details->map(function ($d) {
-                    $harga = $d->jumlah > 0 ? $d->subtotal / $d->jumlah : 0;
+                    $hargaDasar = (float) ($d->barang->harga ?? 0);
+                    $subtotalKotor = $hargaDasar * $d->jumlah;
+                    $subtotalBersih = (float) $d->subtotal;
+                    $diskon = max(0, $subtotalKotor - $subtotalBersih);
 
                     return [
                         'nama' => ($d->barang->kategori->nama ?? '-') . ' - ' . ($d->barang->nama ?? '-'),
                         'jumlah' => $d->jumlah,
-                        'harga' => $harga,
-                        'subtotal' => $d->subtotal,
+                        'harga_dasar' => $hargaDasar,
+                        'subtotal_kotor' => $subtotalKotor,
+                        'diskon' => $diskon,
+                        'subtotal' => $subtotalBersih,
                     ];
                 }),
 
-                // 🔥 UNTUK TABLE
+                // 🔥 UNTUK TABLE & SUMMARY
                 'items' => $t->details
                     ->map(function ($d) {
-                        return ($d->barang->kategori->nama ?? '-') . ' - ' . ($d->barang->nama ?? '-') . ' x' . $d->jumlah;
+                        $hargaDasar = (float) ($d->barang->harga ?? 0);
+                        $subtotalKotor = $hargaDasar * $d->jumlah;
+                        $diskon = max(0, $subtotalKotor - $d->subtotal);
+                        $diskonText = $diskon > 0 ? ' (Diskon -Rp ' . number_format($diskon, 0, ',', '.') . ')' : '';
+                        return ($d->barang->kategori->nama ?? '-') . ' - ' . ($d->barang->nama ?? '-') . ' x' . $d->jumlah . $diskonText;
                     })
                     ->implode(', '),
             ];
@@ -694,20 +722,31 @@ class AdminController extends Controller
 
             // --- SECTION 1 ---
             fputcsv($handle, ['LAPORAN PENJUALAN MENU']);
-            fputcsv($handle, ['ID Transaksi', 'Tanggal', 'Kasir', 'Cabang', 'Total', 'Item']);
+            fputcsv($handle, ['ID Transaksi', 'Tanggal', 'Kasir', 'Cabang', 'Subtotal Kotor', 'Diskon Promo', 'Total Akhir (Bersih)', 'Item']);
 
             foreach ($transaksis as $t) {
                 $items = $t->details
                     ->map(function ($d) {
-                        return ($d->barang->nama ?? '-') . ' x' . $d->jumlah;
+                        $hargaDasar = (float) ($d->barang->harga ?? 0);
+                        $subtotalKotor = $hargaDasar * $d->jumlah;
+                        $diskon = max(0, $subtotalKotor - $d->subtotal);
+                        $diskonText = $diskon > 0 ? ' (Diskon -Rp ' . number_format($diskon, 0, ',', '.') . ')' : '';
+                        return ($d->barang->nama ?? '-') . ' x' . $d->jumlah . $diskonText;
                     })
                     ->implode(', ');
+
+                $totalKotor = $t->details->sum(function ($d) {
+                    return ($d->barang->harga ?? 0) * $d->jumlah;
+                });
+                $totalDiskon = max(0, $totalKotor - $t->total_harga);
 
                 fputcsv($handle, [
                     'TRX-' . str_pad($t->id, 5, '0', STR_PAD_LEFT), 
                     Carbon::parse($t->tanggal_transaksi)->format('Y-m-d H:i'), 
                     $t->kasir->name ?? '-', 
                     $t->cabang->nama ?? '-', 
+                    $totalKotor,
+                    $totalDiskon,
                     $t->total_harga, 
                     $items
                 ]);
@@ -746,8 +785,9 @@ class AdminController extends Controller
             'name' => 'required',
             'username' => 'required|unique:users,username,',
             'role' => 'required',
-            'password' => 'nullable|min:3',
+            'password' => 'required|min:3',
             'cabang_id' => 'nullable|exists:cabangs,id',
+            'is_aktif' => 'nullable|boolean',
         ]);
         // simpan ke database
         User::create([
@@ -756,6 +796,7 @@ class AdminController extends Controller
             'password' => Hash::make($request->password),
             'role' => strtolower($request->role),
             'cabang_id' => $request->cabang_id,
+            'is_aktif' => $request->has('is_aktif') ? (bool) $request->is_aktif : true,
         ]);
 
         return redirect()->back()->with('success', 'Pengguna berhasil ditambahkan');
@@ -771,17 +812,29 @@ class AdminController extends Controller
             'role' => 'required',
             'password' => 'nullable|min:3',
             'cabang_id' => 'nullable|exists:cabangs,id',
+            'is_aktif' => 'nullable|boolean',
         ]);
 
         $user->update([
             'name' => $request->name,
             'username' => $request->username,
             'role' => strtolower($request->role),
-            'cabang_id' => $request->cabang_id, // 🔥 WAJIB
+            'cabang_id' => $request->cabang_id,
             'password' => $request->password ? Hash::make($request->password) : $user->password,
+            'is_aktif' => $request->has('is_aktif') ? (bool) $request->is_aktif : $user->is_aktif,
         ]);
 
         return back()->with('success', 'Pengguna berhasil diupdate');
+    }
+
+    public function toggleStatusUser($id)
+    {
+        $user = User::findOrFail($id);
+        $user->is_aktif = !$user->is_aktif;
+        $user->save();
+
+        $statusText = $user->is_aktif ? 'diaktifkan (Aktif)' : 'dinonaktifkan (Nonaktif)';
+        return back()->with('success', "Status akun {$user->name} berhasil {$statusText}");
     }
 
     public function storeCabang(Request $request)
@@ -1159,5 +1212,417 @@ class AdminController extends Controller
         $produk->delete(); // cascading delete akan menghapus stok, stok_histories, reseps
 
         return back()->with('success', 'Bahan baku berhasil dihapus');
+    }
+
+    public function exportPdf(Request $request)
+    {
+        $query = Transaksi::with(['kasir', 'cabang', 'details.barang.kategori']);
+
+        // ======================
+        // PARAMETER
+        // ======================
+        $periode = $request->get('periode', 'minggu');
+        $cabang = $request->get('cabang');
+
+        $now = Carbon::now();
+
+        // ======================
+        // FILTER CABANG
+        // ======================
+        if (!empty($cabang) && $cabang !== 'all') {
+            $query->where('id_cabang', $cabang);
+        }
+
+        // ======================
+        // FILTER PERIODE
+        // ======================
+        switch ($periode) {
+            case 'hari':
+                $start = $now->copy()->startOfDay();
+                $end = $now->copy()->endOfDay();
+                break;
+
+            case 'minggu':
+                $start = $now->copy()->startOfWeek(Carbon::MONDAY);
+                $end = $now->copy()->endOfWeek(Carbon::SUNDAY);
+                break;
+
+            case 'bulan':
+                $start = $now->copy()->startOfMonth();
+                $end = $now->copy()->endOfMonth();
+                break;
+
+            case 'custom':
+                if ($request->filled('dari') && $request->filled('sampai')) {
+                    $start = Carbon::parse($request->dari)->startOfDay();
+                    $end = Carbon::parse($request->sampai)->endOfDay();
+
+                    // fix jika kebalik
+                    if ($start > $end) {
+                        [$start, $end] = [$end, $start];
+                    }
+                } else {
+                    $start = $now->copy()->startOfWeek(Carbon::MONDAY);
+                    $end = $now->copy()->endOfWeek(Carbon::SUNDAY);
+                }
+                break;
+
+            default:
+                $start = $now->copy()->startOfWeek(Carbon::MONDAY);
+                $end = $now->copy()->endOfWeek(Carbon::SUNDAY);
+                break;
+        }
+
+        $query->whereBetween('tanggal_transaksi', [$start, $end]);
+        $transaksisRaw = $query->latest()->get();
+
+        // STATISTIK
+        $totalPenjualan = $transaksisRaw->sum('total_harga');
+        $totalTransaksi = $transaksisRaw->count();
+        $rataTransaksi = $totalTransaksi ? $totalPenjualan / $totalTransaksi : 0;
+
+        $totalPotonganDiskon = $transaksisRaw->sum(function ($t) {
+            $totalKotor = $t->details->sum(function ($d) {
+                return ($d->barang->harga ?? 0) * $d->jumlah;
+            });
+            return max(0, $totalKotor - $t->total_harga);
+        });
+
+        // PRODUK TERLARIS
+        $produkTerlaris = DetailTransaksi::whereHas('transaksi', function ($q) use ($cabang, $start, $end) {
+            if (!empty($cabang) && $cabang !== 'all') {
+                $q->where('id_cabang', $cabang);
+            }
+            $q->whereBetween('tanggal_transaksi', [$start, $end]);
+        })
+            ->selectRaw('barang_id, SUM(jumlah) as total')
+            ->groupBy('barang_id')
+            ->orderByDesc('total')
+            ->with('barang.kategori')
+            ->first();
+
+        $namaProdukTerlaris = $produkTerlaris ? ($produkTerlaris->barang->kategori->nama ?? '-') . ' - ' . ($produkTerlaris->barang->nama ?? '-') : '-';
+
+        // TRANSFORM DATA (UNTUK PDF)
+        $transaksis = $transaksisRaw->map(function ($t) {
+            $totalKotor = $t->details->sum(function ($d) {
+                return ($d->barang->harga ?? 0) * $d->jumlah;
+            });
+            $totalDiskon = max(0, $totalKotor - $t->total_harga);
+
+            return [
+                'id' => 'TRX-' . str_pad($t->id, 5, '0', STR_PAD_LEFT),
+                'tanggal' => Carbon::parse($t->tanggal_transaksi)->format('Y-m-d H:i'),
+                'kasir' => $t->kasir->name ?? '-',
+                'cabang' => $t->cabang->nama ?? '-',
+                'total_kotor' => $totalKotor,
+                'total_diskon' => $totalDiskon,
+                'total' => $t->total_harga,
+                'items' => $t->details
+                    ->map(function ($d) {
+                        $hargaDasar = (float) ($d->barang->harga ?? 0);
+                        $subtotalKotor = $hargaDasar * $d->jumlah;
+                        $diskon = max(0, $subtotalKotor - $d->subtotal);
+                        $diskonText = $diskon > 0 ? ' (Diskon -Rp ' . number_format($diskon, 0, ',', '.') . ')' : '';
+                        return ($d->barang->kategori->nama ?? '-') . ' - ' . ($d->barang->nama ?? '-') . ' x' . $d->jumlah . $diskonText;
+                    })
+                    ->implode(', '),
+            ];
+        });
+
+        $totalItemTerjual = $transaksisRaw->sum(function ($t) {
+            return $t->details->sum('jumlah');
+        });
+
+        // LAPORAN KONSUMSI BAHAN
+        $komposisiQuery = \App\Models\DetailTransaksiKomposisi::whereHas('detailTransaksi.transaksi', function ($q) use ($cabang, $start, $end) {
+            if (!empty($cabang) && $cabang !== 'all') {
+                $q->where('id_cabang', $cabang);
+            }
+            $q->whereBetween('tanggal_transaksi', [$start, $end]);
+        })
+        ->selectRaw('produk_produksi_id, SUM(jumlah) as total_pcs')
+        ->groupBy('produk_produksi_id')
+        ->with('produkProduksi.kategori');
+
+        $laporanKomposisi = $komposisiQuery->get()->map(function ($k) {
+            return [
+                'nama' => $k->produkProduksi->nama ?? '-',
+                'kategori' => $k->produkProduksi->kategori->nama ?? '-',
+                'total_pcs' => (int) $k->total_pcs,
+            ];
+        });
+
+        // Nama cabang aktif
+        $namaCabang = 'Semua Cabang';
+        if (!empty($cabang) && $cabang !== 'all') {
+            $c = Cabang::find($cabang);
+            if ($c) $namaCabang = $c->nama;
+        }
+
+        // Ambil PDF
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.laporanPdf', compact(
+            'transaksis',
+            'laporanKomposisi',
+            'periode',
+            'namaCabang',
+            'start',
+            'end',
+            'totalPenjualan',
+            'totalTransaksi',
+            'rataTransaksi',
+            'namaProdukTerlaris',
+            'totalItemTerjual',
+            'totalPotonganDiskon'
+        ))->setPaper('a4', 'portrait');
+
+        $filename = 'laporan_rekap_' . now()->format('Ymd_His') . '.pdf';
+        return $pdf->download($filename);
+    }
+
+    // ==========================================
+    // KELOLA PROMO
+    // ==========================================
+    public function promo(Request $request)
+    {
+        $query = Promo::with('barang.kategori');
+
+        // Pencarian berdasarkan nama_promo
+        if ($request->filled('search')) {
+            $query->where('nama_promo', 'like', '%' . $request->search . '%');
+        }
+
+        // Filter berdasarkan status: 'all', 'aktif', 'nonaktif', 'belum_dimulai', 'berakhir'
+        if ($request->filled('status') && $request->status !== 'all') {
+            $today = Carbon::today();
+            switch ($request->status) {
+                case 'aktif':
+                    $query->where('is_aktif', true)
+                          ->where('tanggal_mulai', '<=', $today)
+                          ->where('tanggal_selesai', '>=', $today);
+                    break;
+                case 'nonaktif':
+                    $query->where('is_aktif', false);
+                    break;
+                case 'belum_dimulai':
+                    $query->where('is_aktif', true)
+                          ->where('tanggal_mulai', '>', $today);
+                    break;
+                case 'berakhir':
+                    $query->where('is_aktif', true)
+                          ->where('tanggal_selesai', '<', $today);
+                    break;
+            }
+        }
+
+        // Statistics
+        $today = Carbon::today();
+        $totalPromo = Promo::count();
+        $totalAktif = Promo::where('is_aktif', true)
+            ->where('tanggal_mulai', '<=', $today)
+            ->where('tanggal_selesai', '>=', $today)
+            ->count();
+        $totalBelumDimulai = Promo::where('is_aktif', true)
+            ->where('tanggal_mulai', '>', $today)
+            ->count();
+        $totalBerakhir = Promo::where('is_aktif', true)
+            ->where('tanggal_selesai', '<', $today)
+            ->count();
+        $totalNonaktif = Promo::where('is_aktif', false)->count();
+
+        $promos = $query->latest()->paginate(10);
+        $promos->appends($request->all());
+
+        $barangs = Barang::with('kategori')->orderBy('nama', 'asc')->get();
+
+        return view('admin.kelolaPromo', compact(
+            'promos',
+            'barangs',
+            'totalPromo',
+            'totalAktif',
+            'totalBelumDimulai',
+            'totalBerakhir',
+            'totalNonaktif'
+        ));
+    }
+
+    public function storePromo(Request $request)
+    {
+        $request->validate([
+            'nama_promo' => 'required|string|max:255',
+            'deskripsi' => 'nullable|string',
+            'barang_id' => 'required|exists:barangs,id',
+            'tipe_diskon' => 'required|in:persen,nominal',
+            'nilai_diskon' => 'required|numeric|min:0.01',
+            'min_qty' => 'required|integer|min:1',
+            'max_qty_diskon' => 'nullable|integer|min:1',
+            'tanggal_mulai' => 'required|date',
+            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
+        ], [
+            'tanggal_selesai.after_or_equal' => 'Tanggal berakhir promo tidak boleh lebih awal dari tanggal mulai.',
+        ]);
+
+        $barang = Barang::findOrFail($request->barang_id);
+
+        // Validasi: Nilai diskon persentase tidak boleh > 100%
+        if ($request->tipe_diskon === 'persen' && $request->nilai_diskon > 100) {
+            return back()->with('error', 'Nilai diskon persentase tidak boleh melebihi 100%.')->withInput();
+        }
+
+        // Validasi: Nilai diskon nominal tidak boleh > harga produk
+        if ($request->tipe_diskon === 'nominal' && $request->nilai_diskon > $barang->harga) {
+            return back()->with('error', 'Nilai diskon nominal (Rp ' . number_format($request->nilai_diskon, 0, ',', '.') . ') tidak boleh melebihi harga produk (Rp ' . number_format($barang->harga, 0, ',', '.') . ').')->withInput();
+        }
+
+        $isAktif = $request->has('is_aktif') ? true : false;
+
+        // Validasi Overlap Promo Aktif pada produk yang sama
+        if ($isAktif) {
+            $tglMulai = $request->tanggal_mulai;
+            $tglSelesai = $request->tanggal_selesai;
+
+            $hasOverlap = Promo::where('barang_id', $request->barang_id)
+                ->where('is_aktif', true)
+                ->where(function ($q) use ($tglMulai, $tglSelesai) {
+                    $q->whereBetween('tanggal_mulai', [$tglMulai, $tglSelesai])
+                      ->orWhereBetween('tanggal_selesai', [$tglMulai, $tglSelesai])
+                      ->orWhere(function ($q2) use ($tglMulai, $tglSelesai) {
+                          $q2->where('tanggal_mulai', '<=', $tglMulai)
+                             ->where('tanggal_selesai', '>=', $tglSelesai);
+                      });
+                })
+                ->exists();
+
+            if ($hasOverlap) {
+                return back()->with('error', 'Gagal menyimpan: Sudah ada promo aktif lain untuk produk "' . $barang->nama . '" pada periode tanggal yang bertumpang tindih.')->withInput();
+            }
+        }
+
+        Promo::create([
+            'nama_promo' => $request->nama_promo,
+            'deskripsi' => $request->deskripsi,
+            'barang_id' => $request->barang_id,
+            'tipe_diskon' => $request->tipe_diskon,
+            'nilai_diskon' => $request->nilai_diskon,
+            'min_qty' => $request->min_qty ?? 1,
+            'max_qty_diskon' => $request->max_qty_diskon,
+            'tanggal_mulai' => $request->tanggal_mulai,
+            'tanggal_selesai' => $request->tanggal_selesai,
+            'is_aktif' => $isAktif,
+        ]);
+
+        return back()->with('success', 'Promo berhasil ditambahkan.');
+    }
+
+    public function updatePromo(Request $request)
+    {
+        $promo = Promo::findOrFail($request->id);
+
+        $request->validate([
+            'id' => 'required|exists:promos,id',
+            'nama_promo' => 'required|string|max:255',
+            'deskripsi' => 'nullable|string',
+            'barang_id' => 'required|exists:barangs,id',
+            'tipe_diskon' => 'required|in:persen,nominal',
+            'nilai_diskon' => 'required|numeric|min:0.01',
+            'min_qty' => 'required|integer|min:1',
+            'max_qty_diskon' => 'nullable|integer|min:1',
+            'tanggal_mulai' => 'required|date',
+            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
+        ], [
+            'tanggal_selesai.after_or_equal' => 'Tanggal berakhir promo tidak boleh lebih awal dari tanggal mulai.',
+        ]);
+
+        $barang = Barang::findOrFail($request->barang_id);
+
+        if ($request->tipe_diskon === 'persen' && $request->nilai_diskon > 100) {
+            return back()->with('error', 'Nilai diskon persentase tidak boleh melebihi 100%.')->withInput();
+        }
+
+        if ($request->tipe_diskon === 'nominal' && $request->nilai_diskon > $barang->harga) {
+            return back()->with('error', 'Nilai diskon nominal (Rp ' . number_format($request->nilai_diskon, 0, ',', '.') . ') tidak boleh melebihi harga produk (Rp ' . number_format($barang->harga, 0, ',', '.') . ').')->withInput();
+        }
+
+        $isAktif = $request->has('is_aktif') ? true : false;
+
+        if ($isAktif) {
+            $tglMulai = $request->tanggal_mulai;
+            $tglSelesai = $request->tanggal_selesai;
+
+            $hasOverlap = Promo::where('barang_id', $request->barang_id)
+                ->where('id', '!=', $promo->id)
+                ->where('is_aktif', true)
+                ->where(function ($q) use ($tglMulai, $tglSelesai) {
+                    $q->whereBetween('tanggal_mulai', [$tglMulai, $tglSelesai])
+                      ->orWhereBetween('tanggal_selesai', [$tglMulai, $tglSelesai])
+                      ->orWhere(function ($q2) use ($tglMulai, $tglSelesai) {
+                          $q2->where('tanggal_mulai', '<=', $tglMulai)
+                             ->where('tanggal_selesai', '>=', $tglSelesai);
+                      });
+                })
+                ->exists();
+
+            if ($hasOverlap) {
+                return back()->with('error', 'Gagal mengupdate: Sudah ada promo aktif lain untuk produk "' . $barang->nama . '" pada periode tanggal yang bertumpang tindih.')->withInput();
+            }
+        }
+
+        $promo->update([
+            'nama_promo' => $request->nama_promo,
+            'deskripsi' => $request->deskripsi,
+            'barang_id' => $request->barang_id,
+            'tipe_diskon' => $request->tipe_diskon,
+            'nilai_diskon' => $request->nilai_diskon,
+            'min_qty' => $request->min_qty ?? 1,
+            'max_qty_diskon' => $request->max_qty_diskon,
+            'tanggal_mulai' => $request->tanggal_mulai,
+            'tanggal_selesai' => $request->tanggal_selesai,
+            'is_aktif' => $isAktif,
+        ]);
+
+        return back()->with('success', 'Promo berhasil diupdate.');
+    }
+
+    public function toggleStatusPromo($id)
+    {
+        $promo = Promo::findOrFail($id);
+
+        if (!$promo->is_aktif) {
+            $tglMulai = $promo->tanggal_mulai;
+            $tglSelesai = $promo->tanggal_selesai;
+            $barang = $promo->barang;
+
+            $hasOverlap = Promo::where('barang_id', $promo->barang_id)
+                ->where('id', '!=', $promo->id)
+                ->where('is_aktif', true)
+                ->where(function ($q) use ($tglMulai, $tglSelesai) {
+                    $q->whereBetween('tanggal_mulai', [$tglMulai, $tglSelesai])
+                      ->orWhereBetween('tanggal_selesai', [$tglMulai, $tglSelesai])
+                      ->orWhere(function ($q2) use ($tglMulai, $tglSelesai) {
+                          $q2->where('tanggal_mulai', '<=', $tglMulai)
+                             ->where('tanggal_selesai', '>=', $tglSelesai);
+                      });
+                })
+                ->exists();
+
+            if ($hasOverlap) {
+                return back()->with('error', 'Tidak dapat mengaktifkan promo: Sudah ada promo aktif lain untuk produk "' . ($barang->nama ?? '') . '" pada periode tanggal yang bertumpang tindih.');
+            }
+        }
+
+        $promo->is_aktif = !$promo->is_aktif;
+        $promo->save();
+
+        $statusStr = $promo->is_aktif ? 'diaktifkan' : 'dinonaktifkan';
+        return back()->with('success', "Status promo '{$promo->nama_promo}' berhasil {$statusStr}.");
+    }
+
+    public function deletePromo($id)
+    {
+        $promo = Promo::findOrFail($id);
+        $nama = $promo->nama_promo;
+        $promo->delete();
+
+        return back()->with('success', "Promo '{$nama}' berhasil dihapus.");
     }
 }

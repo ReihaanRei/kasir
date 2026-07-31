@@ -54,15 +54,27 @@
             </div>
 
             <!-- Tombol Filter & Export -->
-            <div class="flex gap-2">
-                <button id="filterBtn"
-                    class="bg-[#E63946] hover:bg-red-700 text-white font-semibold py-2 px-6 rounded-full shadow-md btn-hover flex items-center gap-2 transition">
-                    <i class="fas fa-filter"></i> Tampilkan
-                </button>
-                <button id="exportBtn"
-                    class="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-6 rounded-full shadow-md btn-hover flex items-center gap-2 transition">
-                    <i class="fas fa-download"></i> Export CSV
-                </button>
+            <div class="flex flex-wrap gap-3 items-center">
+                <div>
+                    <button id="filterBtn"
+                        class="bg-[#E63946] hover:bg-red-700 text-white font-bold py-2.5 px-6 rounded-full shadow-md btn-hover flex items-center gap-2 transition whitespace-nowrap">
+                        <i class="fas fa-filter text-sm"></i> Tampilkan Data
+                    </button>
+                </div>
+                
+                <!-- Pembatas Visual -->
+                <div class="hidden sm:block h-8 w-px bg-gray-200 mx-1"></div>
+
+                <div class="flex gap-2">
+                    <button id="exportBtn"
+                        class="bg-white border-2 border-emerald-600 text-emerald-700 hover:bg-emerald-50/50 font-bold py-2 px-5 rounded-full shadow-sm btn-hover flex items-center gap-2 transition text-sm whitespace-nowrap">
+                        <i class="fas fa-file-excel text-base text-emerald-600"></i> Unduh CSV
+                    </button>
+                    <button id="exportPdfBtn"
+                        class="bg-white border-2 border-red-500 text-red-650 hover:bg-red-50/50 font-bold py-2 px-5 rounded-full shadow-sm btn-hover flex items-center gap-2 transition text-sm whitespace-nowrap">
+                        <i class="fas fa-file-pdf text-base text-red-500"></i> Unduh PDF
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -208,10 +220,8 @@
         <div class="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl">
             <div class="p-6">
                 <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-bold text-gray-800"><i class="fas fa-receipt text-[#E63946] mr-2"></i> Detail
-                        Transaksi</h3>
-                    <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 transition"><i
-                            class="fas fa-times text-xl"></i></button>
+                    <h3 class="text-xl font-bold text-gray-800"><i class="fas fa-receipt text-[#E63946] mr-2"></i> Detail Transaksi</h3>
+                    <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 transition"><i class="fas fa-times text-xl"></i></button>
                 </div>
                 <div class="text-sm text-gray-500 mb-2" id="modalTanggal"></div>
                 <div class="space-y-1 text-sm mb-3">
@@ -222,9 +232,11 @@
                 <div class="border-t my-3"></div>
                 <div id="modalItems" class="space-y-2 text-sm max-h-60 overflow-y-auto"></div>
                 <div class="border-t my-3"></div>
-                <div class="flex justify-between font-bold text-lg">
-                    <span>Total</span>
-                    <span id="modalTotal" class="text-[#E63946]"></span>
+                <div id="modalTotalContainer">
+                    <div class="flex justify-between font-bold text-lg">
+                        <span>Total</span>
+                        <span id="modalTotal" class="text-[#E63946]"></span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -648,18 +660,71 @@
             document.getElementById('modalKasir').innerText = trx.kasir;
             document.getElementById('modalCabang').innerText = trx.cabang;
             document.getElementById('modalTanggal').innerText = trx.tanggal;
-            document.getElementById('modalTotal').innerText = formatRupiah(trx.total);
+            
             const itemsEl = document.getElementById('modalItems');
             if (trx.items_detail && trx.items_detail.length) {
-                itemsEl.innerHTML = trx.items_detail.map(item => `
-                    <div class="flex justify-between items-center py-1 border-b border-dashed border-gray-100 last:border-0">
-                        <div><div class="font-medium">${item.nama}</div><div class="text-xs text-gray-400">${item.jumlah} x ${formatRupiah(item.harga)}</div></div>
-                        <div class="font-semibold">${formatRupiah(item.subtotal)}</div>
-                    </div>
-                `).join('');
+                itemsEl.innerHTML = trx.items_detail.map(item => {
+                    let discountHtml = '';
+                    if (item.diskon > 0) {
+                        discountHtml = `
+                            <div class="text-[11px] text-emerald-600 font-semibold mt-0.5">
+                                Potongan Diskon Promo: -${formatRupiah(item.diskon)}
+                            </div>
+                        `;
+                    }
+
+                    let priceDisplay = formatRupiah(item.subtotal);
+                    if (item.diskon > 0) {
+                        priceDisplay = `<span class="line-through text-gray-400 text-xs mr-1">${formatRupiah(item.subtotal_kotor)}</span> <span class="text-[#E63946] font-bold">${formatRupiah(item.subtotal)}</span>`;
+                    }
+
+                    return `
+                        <div class="py-2 border-b border-dashed border-gray-100 last:border-0">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <div class="font-semibold text-gray-800 text-sm">${item.nama}</div>
+                                    <div class="text-xs text-gray-500">${item.jumlah} × ${formatRupiah(item.harga_dasar)}</div>
+                                    ${discountHtml}
+                                </div>
+                                <div class="text-right">${priceDisplay}</div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
             } else {
-                itemsEl.innerHTML = '<div class="text-gray-400 text-sm">Tidak ada detail item</div>';
+                itemsEl.innerHTML = '<div class="text-gray-400 text-sm text-center py-4">Tidak ada detail item</div>';
             }
+
+            const totalContainer = document.getElementById('modalTotalContainer');
+            if (totalContainer) {
+                if (trx.total_diskon > 0) {
+                    totalContainer.innerHTML = `
+                        <div class="space-y-1 mb-2 text-xs border-b pb-2 border-dashed border-gray-200">
+                            <div class="flex justify-between text-gray-500">
+                                <span>Subtotal Sebelum Diskon</span>
+                                <span>${formatRupiah(trx.total_kotor)}</span>
+                            </div>
+                            <div class="flex justify-between text-emerald-600 font-semibold">
+                                <span>Total Diskon Promo</span>
+                                <span>-${formatRupiah(trx.total_diskon)}</span>
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-center font-bold text-lg">
+                            <span>TOTAL AKHIR</span>
+                            <span class="text-[#E63946]">${formatRupiah(trx.total)}</span>
+                        </div>
+                        <div class="text-right text-xs text-emerald-600 font-bold mt-1">🎉 Hemat ${formatRupiah(trx.total_diskon)}</div>
+                    `;
+                } else {
+                    totalContainer.innerHTML = `
+                        <div class="flex justify-between items-center font-bold text-lg">
+                            <span>TOTAL AKHIR</span>
+                            <span class="text-[#E63946]">${formatRupiah(trx.total)}</span>
+                        </div>
+                    `;
+                }
+            }
+
             document.getElementById('modalDetail').classList.remove('hidden');
             document.getElementById('modalDetail').classList.add('flex');
         }
@@ -685,6 +750,11 @@
         document.getElementById('exportBtn').onclick = () => {
             const params = window.location.search;
             window.location.href = '/admin/laporan/export' + params;
+        };
+
+        document.getElementById('exportPdfBtn').onclick = () => {
+            const params = window.location.search;
+            window.location.href = '/admin/laporan/export-pdf' + params;
         };
 
         document.getElementById('searchTransaksi').oninput = () => {

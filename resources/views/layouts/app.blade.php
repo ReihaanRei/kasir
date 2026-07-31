@@ -57,7 +57,7 @@
     <script>
         @if (session('success'))
             Toastify({
-                text: "{{ session('success') }}",
+                text: {!! json_encode(session('success')) !!},
                 duration: 4000,
                 close: true,
                 gravity: "top",
@@ -71,7 +71,7 @@
 
         @if (session('error'))
             Toastify({
-                text: "{{ session('error') }}",
+                text: {!! json_encode(session('error')) !!},
                 duration: 4000,
                 close: true,
                 gravity: "top",
