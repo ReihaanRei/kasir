@@ -1,149 +1,123 @@
 ================================================================================
-            CATATAN ALUR PENGOPERASIAN PROGRAM KASIR & MANAJEMEN STOK
-                               "INI JAJANS"
+            PANDUAN ALUR PENGOPERASIAN SISTEM POS & MANAJEMEN STOK
+                                "INI JAJANS"
 ================================================================================
 
-Catatan ini berisi panduan langkah demi langkah cara mengoperasikan program POS 
-(Point of Sales) "Ini Jajans" dari awal database kosong, mulai dari peran 
-Administrator (membuat bahan baku, menu, resep, dan pasokan stok) hingga peran 
-Kasir (melakukan penjualan dan mencetak struk).
+Dokumen ini berisi panduan operasional langkah demi langkah untuk 4 peran (role)
+pengguna pada sistem "Ini Jajans": Admin Utama, Admin Cabang, Kasir, dan Owner.
 
 --------------------------------------------------------------------------------
-1. AKSES MASUK & LOGIN DEFAULT
+1. DAFTAR PERAN (ROLE) & KREDENSIAL DEFAULT
 --------------------------------------------------------------------------------
-Aplikasi dijalankan secara lokal (biasanya diakses melalui http://localhost:8000 
-atau link local server Anda).
-
-Terdapat dua tingkat hak akses (role):
-*   ADMINISTRATOR UTAMA:
+*   ADMIN UTAMA:
     - Username: admin
     - Password: admin
-*   KASIR CABANG BANDUNG:
-    - Username: kevin
+    - Hak Akses: Full Control (Master Barang, Kategori, Resep, Cabang, Pengguna,
+      Bahan Baku, Permintaan Restok, Promo, Laporan Penjualan).
+
+*   ADMIN CABANG:
+    - Username: admin_cabang_bdg
     - Password: password
-*   KASIR CABANG JAKARTA:
-    - Username: fedo
+    - Hak Akses: Khusus Cabang (Monitoring Stok Cabang, Mengajukan Request Stok
+      ke Admin Utama, Konfirmasi Barang Sampai, Laporan Penjualan Cabang).
+
+*   KASIR CABANG:
+    - Username: kevin (Cabang Bandung) / fedo (Cabang Jakarta)
     - Password: password
+    - Hak Akses: Operasional Kasir (Transaksi Menu Standar/Mix, Pengisian Saus &
+      Free Item Chili Oil, Pembayaran Tunai/QRIS, Cetak Struk).
+
+*   OWNER:
+    - Username: owner
+    - Password: owner
+    - Hak Akses: Executive Read-Only (Melihat Laporan Penjualan & Bahan, Filter
+      Periode/Cabang/Metode Pembayaran, Unduh CSV & Cetak PDF).
 
 --------------------------------------------------------------------------------
-2. LANGKAH-LANGKAH PENGOPERASIAN: ADMINISTRATOR (ADMIN UTAMA)
+2. ALUR PENGOPERASIAN: ADMINISTRATOR UTAMA (ADMIN UTAMA)
 --------------------------------------------------------------------------------
-Dalam kondisi database kosong setelah instalasi awal, Admin harus menyiapkan 
-data master agar kasir dapat melakukan penjualan.
+Langkah A: Kelola Master Kategori & Bahan Baku (Produk Produksi)
+1. Login sebagai 'admin'.
+2. Buka menu "Bahan Baku" (ikon cobek/mortar & pestle).
+3. Tambahkan item bahan baku produksi dasar (misal: "Dimsum Ayam (pcs)", 
+   "Gyoza (pcs)", "Lumpia Kulit Tahu (pcs)", "Saus Mentai (gram)", "Spicy Mayo (gram)", 
+   "Saus Keju (gram)", "Chili Oil (pcs)").
+4. Simpan data. Saldo stok awal otomatis diinisialisasi `0` untuk seluruh cabang.
 
-Langkah A: Membuat Kategori Barang
-1.  Login sebagai 'admin'.
-2.  Buka menu "Kelola Barang" di sidebar.
-3.  Scroll ke bagian bawah halaman pada kartu "Kelola Kategori".
-4.  Ketik nama kategori baru di kolom input (contoh: "Dimsum Mentai", 
-    "Dimsum Original", "Dimsum Mix Topping", "Add On").
-5.  Klik tombol "Tambah Kategori". Kategori ini akan digunakan untuk 
-    mengelompokkan menu penjualan kasir dan bahan baku.
+Langkah B: Kelola Menu Penjualan & Konfigurasi Resep Dinamis
+1. Buka menu "Kelola Barang".
+2. Klik "+ Tambah Barang". Masukkan Nama Menu, Harga, Kategori, & Gambar.
+3. Tentukan Tipe Menu:
+   - MENU STANDAR: Centang bahan baku penyusunnya dan tentukan porsi per kemasan
+     (misal: Paket isi 6 = 6 pcs Dimsum Ayam).
+   - MENU MIX: Centang opsi "Menu Mix", tentukan Total Pcs per Porsi (misal: 8 pcs),
+     dan centang bahan baku yang diperbolehkan menjadi pilihan topping pembeli.
+4. Konfigurasi Saus & Free Item (jika ada):
+   - Daftarkan pilihan saus gramasi (Saus Mentai, Spicy Mayo, Saus Keju) dan free item (Chili Oil).
 
-Langkah B: Membuat Bahan Baku (Produk Produksi)
-*Catatan: Produk Produksi adalah item mentah hasil produksi mingguan yang memiliki 
-fisik stok nyata.*
-1.  Buka menu "Bahan Baku" di sidebar (ikon cobek/mortar & pestle).
-2.  Klik tombol "+ Tambah Bahan Baku" di kanan atas.
-3.  Masukkan data:
-    - Nama Bahan: (contoh: "Dimsum Ayam (pcs)", "Gyoza (pcs)", "Lumpia Kulit Tahu (pcs)")
-    - Kategori: Pilih kategori yang sesuai (misal: "Dimsum Original")
-4.  Klik "Simpan Data".
-5.  Sistem secara otomatis akan membuat record saldo stok `0` untuk bahan baku 
-    tersebut di seluruh cabang yang aktif (Bandung dan Jakarta).
+Langkah C: Kelola Promo & Diskon
+1. Buka menu "Promo".
+2. Tambahkan promo baru dengan menentukan Nama Promo, Tipe Diskon (Nominal Rp atau Persentase %),
+   Besar Diskon, dan Periode Berlaku.
 
-Langkah C: Membuat Menu Penjualan & Menentukan Resep
-*Catatan: Menu adalah paket makanan yang ditawarkan kepada pelanggan.*
-1.  Kembali ke menu "Kelola Barang" di sidebar.
-2.  Klik tombol "+ Tambah Barang".
-3.  Masukkan informasi dasar:
-    - Nama Menu: (contoh: "Dimsum Mentai Paket isi 6")
-    - Harga: (contoh: 21000)
-    - Kategori: (contoh: "Dimsum Mentai")
-    - Gambar: Unggah gambar produk (opsional)
-4.  Pilih Tipe Menu:
-    *   TIPE A: MENU STANDAR (Paket menu dengan isian tetap)
-        - Pilih opsi "Menu Standar".
-        - Centang bahan baku penyusunnya pada kolom resep (misal: "Dimsum Ayam (pcs)").
-        - Tentukan jumlah pcs yang dikonsumsi per porsi (misal: isi `6`).
-        - Klik "Simpan Data".
-    *   TIPE B: MENU MIX (Paket menu di mana pembeli bebas mencampur topping)
-        - Pilih opsi "Menu Mix".
-        - Masukkan "Total Pcs Per Porsi" (misal: isi `8` untuk Mix Paket isi 8).
-        - Centang bahan baku yang diperbolehkan menjadi pilihan topping 
-          (misal: centang "Dimsum Ayam (pcs)", "Gyoza (pcs)", dan "Lumpia Kulit Tahu (pcs)").
-          *Biarkan jumlah qty resep bernilai 0 karena pembagian pcs ditentukan kasir.*
-        - Klik "Simpan Data".
-
-Langkah D: Mengisi Saldo Stok Awal Cabang (Produksi Mingguan)
-*Catatan: Karena database baru kosong, kasir belum bisa bertransaksi sebelum stok diisi.*
-1.  Buka menu "Stok" di sidebar.
-2.  Klik tombol "+ Produksi Mingguan".
-3.  Pada modal yang muncul:
-    - Pilih Cabang tujuan (misal: "Ini Jajans - Cabang Bandung", atau "Semua Cabang").
-    - Masukkan jumlah penambahan pasokan produksi minggu ini (misal: 2000 pcs 
-      Dimsum Ayam, 1500 pcs Gyoza, 1000 pcs Lumpia).
-4.  Klik "Simpan Data".
-5.  Sistem akan menambah stok cabang terpilih dan otomatis mencatat mutasi riwayat 
-    stok dengan jenis aksi "masuk" di bawah tabel riwayat stok.
+Langkah D: Manajemen Permintaan Restok dari Admin Cabang
+1. Buka menu "Permintaan Restok".
+2. Lihat daftar pengajuan restok dari Admin Cabang.
+3. Klik "Detail" untuk meninjau item yang diminta.
+4. Klik "Konfirmasi" lalu "Kirim Barang" saat barang dikirimkan ke lokasi cabang.
 
 --------------------------------------------------------------------------------
-3. LANGKAH-LANGKAH PENGOPERASIAN: KASIR (TRANSAKSI PENJUALAN)
+3. ALUR PENGOPERASIAN: ADMIN CABANG
 --------------------------------------------------------------------------------
-Setelah admin menyelesaikan konfigurasi di atas, kasir siap melakukan pelayanan.
+Langkah A: Memantau Stok Bahan Baku Cabang
+1. Login sebagai 'admin_cabang_bdg'.
+2. Masuk ke halaman "Stok Cabang Saya".
+3. Tinjau status stok bahan baku dengan indikator badge (Aman, Menipis, Habis).
 
-Langkah A: Login Kasir
-1.  Logout dari akun admin.
-2.  Login menggunakan akun kasir cabang (contoh: username `kevin` dengan password 
-    `password` untuk Cabang Bandung).
-3.  Kasir akan langsung diarahkan ke halaman transaksi penjualan cabang bersangkutan.
+Langkah B: Mengajukan Permintaan Restok (Request Stok Multi-Item)
+1. Buka menu "Permintaan Restok" -> Klik "+ Buat Permintaan Restok".
+2. Pilih bahan baku yang dibutuhkan dan masukkan jumlah pcs/gram yang diminta.
+3. Tambahkan beberapa item jika diperlukan, lalu klik "Kirim Permintaan".
+4. Status permintaan menjadi "Menunggu Persetujuan Admin Utama".
 
-Langkah B: Melayani Transaksi Pelanggan
-1.  Pilih item menu yang dipesan pelanggan:
-    *   JIKA MEMILIH MENU STANDAR:
-        - Klik tombol "+" pada menu tersebut (misal: "Dimsum Mentai Paket isi 6").
-        - Sistem memvalidasi apakah stok bahan baku "Dimsum Ayam (pcs)" di cabang 
-          Bandung mencukupi (stok >= 6).
-        - Jika cukup, item berhasil masuk ke keranjang belanja.
-    *   JIKA MEMILIH MENU MIX:
-        - Klik tombol "+" pada menu mix (misal: "Mix Paket isi 8").
-        - Modal popup pilihan topping akan muncul secara otomatis.
-        - Kasir menanyakan pilihan topping pelanggan dan menginputkannya 
-          (contoh: 4 Dimsum, 2 Gyoza, 2 Lumpia).
-        - Sistem secara otomatis memvalidasi real-time:
-          - Total topping yang diinput harus pas dengan kapasitas paket (`8` pcs).
-          - Stok masing-masing topping di cabang tersebut harus mencukupi.
-        - Jika valid, klik "Tambahkan ke Keranjang".
-2.  Sesuaikan jumlah porsi pesanan di dalam keranjang belanja jika perlu.
-
-Langkah C: Pembayaran & Cetak Struk
-1.  Ketik nominal uang yang diserahkan pelanggan pada kolom input pembayaran.
-2.  Sistem menampilkan jumlah uang kembalian secara otomatis.
-3.  Klik tombol "Simpan & Cetak Struk".
-4.  Sistem melakukan pemrosesan di database:
-    - Menyimpan transaksi utama.
-    - Mengurangi stok fisik bahan baku di cabang tersebut secara real-time.
-    - Menyimpan log penggunaan bahan baku ke dalam laporan komposisi.
-5.  Pop-up struk thermal/cetak browser akan muncul secara otomatis. Klik "Print" 
-    untuk mencetak struk fisik kepada pelanggan.
+Langkah C: Konfirmasi Barang Sampai
+1. Ketika Admin Utama mengubah status menjadi "Dikirim", tombol "Konfirmasi Barang Sudah Sampai" akan aktif.
+2. Klik tombol tersebut setelah fisik barang tiba di cabang.
+3. Status berubah menjadi "Selesai" dan stok bahan baku cabang bertambah secara otomatis.
 
 --------------------------------------------------------------------------------
-4. LANGKAH-LANGKAH PENGOPERASIAN: MEMANTAU & MENGEKSPOR LAPORAN (ADMIN)
+4. ALUR PENGOPERASIAN: KASIR (POS TRANSAKSI HARIAN)
 --------------------------------------------------------------------------------
-Setelah transaksi berjalan, Administrator dapat memantau jalannya bisnis.
+Langkah A: Transaksi Penjualan Pelanggan
+1. Login sebagai kasir cabang (misal: 'kevin').
+2. Pilih menu pesanan pelanggan:
+   - MENU STANDAR: Klik "+". Stok otomatis divalidasi.
+   - MENU MIX: Klik "+". Modal "Pilih Kombinasi" akan terbuka secara otomatis.
+     Kasir mengisikan kombinasi topping (Dimsum/Gyoza/Lumpia) dan gramasi Saus.
+     Gunakan tombol cepat "Bagi Rata Isi" atau "Bagi Rata Saus" jika diperlukan.
+     Klik "Tambahkan ke Keranjang".
+3. Pada keranjang belanja, klik "Bayar Transaksi".
 
-1.  Login kembali sebagai 'admin'.
-2.  Buka menu "Laporan Penjualan" di sidebar.
-3.  Pilih filter Periode (Hari Ini, Minggu Ini, Bulan Ini, atau Kustom tanggal) 
-    serta pilih Cabang yang ingin dipantau.
-4.  Klik tombol "Tampilkan Data" untuk memuat ringkasan grafik, total omzet, dan 
-    rata-rata transaksi.
-5.  Gunakan Tab Menu untuk memisahkan tampilan:
-    - **Laporan Penjualan (Menu):** Melihat ringkasan transaksi kasir per nota.
-    - **Laporan Penggunaan Bahan (Produk Produksi):** Melihat jumlah fisik bahan baku 
-      yang telah keluar/terpakai oleh cabang dalam rentang waktu tersebut.
-6.  Klik **Unduh CSV** untuk mengekspor rekap laporan gabungan ke Excel.
-7.  Klik **Unduh PDF** untuk mengunduh dokumen laporan yang rapi dan siap cetak.
+Langkah B: Pembayaran & Cetak Struk
+1. Pilih Metode Pembayaran:
+   - TUNAI: Masukkan nominal tunai diterima atau gunakan tombol cepat nominal (10k, 20k, 50k, 100k, Uang Pas).
+   - QRIS: Nominal disesuaikan pas tanpa kembalian.
+2. Klik "Selesaikan Transaksi".
+3. Stok bahan baku berkurang secara real-time. Modal Struk Pembayaran akan terbuka.
+4. Klik "Cetak" untuk mencetak struk fisik atau "Transaksi Baru" untuk melanjutkan.
+
+--------------------------------------------------------------------------------
+5. ALUR PENGOPERASIAN: OWNER (PEMANTAUAN EXECUTIVE)
+--------------------------------------------------------------------------------
+Langkah A: Melihat Laporan Penjualan & Penggunaan Bahan Baku
+1. Login sebagai 'owner'.
+2. Halaman otomatis mengarah ke "Laporan Penjualan".
+3. Filter laporan berdasarkan Periode (Hari Ini, Minggu Ini, Bulan Ini, Kustom), Cabang, dan Metode Pembayaran.
+4. Tinjau 5 Kartu Statistik Utama, Grafik Penjualan Chart.js, serta Tab Laporan Penjualan (Menu) & Laporan Penggunaan Bahan.
+
+Langkah B: Mengekspor Laporan
+1. Klik tombol "Unduh CSV" untuk mengunduh rekap spreadsheet Excel.
+2. Klik tombol "Unduh PDF" untuk menghasilkan dokumen cetak PDF resmi.
 
 ================================================================================
                          "MADE WITH LOVE - INI JAJANS"

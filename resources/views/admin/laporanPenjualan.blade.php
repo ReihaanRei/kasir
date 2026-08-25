@@ -53,6 +53,17 @@
                 </select>
             </div>
 
+            <!-- Metode Pembayaran -->
+            <div class="flex-1 min-w-[140px]">
+                <label class="block text-sm font-semibold text-gray-600 mb-1">Metode Pembayaran</label>
+                <select id="metodeLaporan"
+                    class="w-full border border-gray-300 rounded-full px-4 py-2 bg-white/60 focus:ring-2 focus:ring-[#E63946]/20 focus:border-[#E63946] outline-none transition">
+                    <option value="all" {{ request('metode_pembayaran', 'all') == 'all' ? 'selected' : '' }}>Semua Metode</option>
+                    <option value="tunai" {{ request('metode_pembayaran') == 'tunai' ? 'selected' : '' }}>💵 Tunai</option>
+                    <option value="qris" {{ request('metode_pembayaran') == 'qris' ? 'selected' : '' }}>📱 QRIS</option>
+                </select>
+            </div>
+
             <!-- Tombol Filter & Export -->
             <div class="flex flex-wrap gap-3 items-center">
                 <div>
@@ -80,50 +91,59 @@
     </div>
 
     <!-- Kartu Statistik -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5 mb-6">
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
         <div class="glass-card p-5 flex items-center justify-between hover:shadow-lg transition">
             <div>
                 <p class="text-gray-500 text-sm">Total Penjualan</p>
                 <p class="text-2xl font-bold text-gray-800" id="totalPenjualan">Rp 0</p>
+                <p class="text-xs text-gray-400 mt-1"><span id="totalTransaksi">0</span> Transaksi Total</p>
             </div>
             <div class="w-12 h-12 rounded-full bg-[#E63946]/10 flex items-center justify-center">
                 <i class="fas fa-dollar-sign text-2xl text-[#E63946]"></i>
             </div>
         </div>
-        <div class="glass-card p-5 flex items-center justify-between hover:shadow-lg transition">
+
+        <div class="glass-card p-5 flex items-center justify-between hover:shadow-lg transition border-l-4 border-l-emerald-500">
             <div>
-                <p class="text-gray-500 text-sm">Jumlah Transaksi</p>
-                <p class="text-2xl font-bold text-gray-800" id="totalTransaksi">0</p>
+                <p class="text-gray-500 text-sm font-semibold">💵 Pendapatan Tunai</p>
+                <p class="text-2xl font-bold text-emerald-700" id="totalTunaiPenjualan">Rp {{ number_format($totalTunaiPenjualan ?? 0, 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-500 mt-1"><span id="totalTunaiTransaksi" class="font-bold text-gray-700">{{ $totalTunaiTransaksi ?? 0 }}</span> Transaksi Tunai</p>
+            </div>
+            <div class="w-12 h-12 rounded-full bg-emerald-100 flex items-center justify-center">
+                <i class="fas fa-money-bill-wave text-2xl text-emerald-600"></i>
+            </div>
+        </div>
+
+        <div class="glass-card p-5 flex items-center justify-between hover:shadow-lg transition border-l-4 border-l-blue-500">
+            <div>
+                <p class="text-gray-500 text-sm font-semibold">📱 Pendapatan QRIS</p>
+                <p class="text-2xl font-bold text-blue-700" id="totalQrisPenjualan">Rp {{ number_format($totalQrisPenjualan ?? 0, 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-500 mt-1"><span id="totalQrisTransaksi" class="font-bold text-gray-700">{{ $totalQrisTransaksi ?? 0 }}</span> Transaksi QRIS</p>
             </div>
             <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
-                <i class="fas fa-receipt text-2xl text-blue-600"></i>
+                <i class="fas fa-qrcode text-2xl text-blue-600"></i>
             </div>
         </div>
-        <div class="glass-card p-5 flex items-center justify-between hover:shadow-lg transition">
-            <div>
-                <p class="text-gray-500 text-sm">Rata-rata per Transaksi</p>
-                <p class="text-2xl font-bold text-gray-800" id="rataTransaksi">Rp 0</p>
-            </div>
-            <div class="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
-                <i class="fas fa-calculator text-2xl text-green-600"></i>
-            </div>
-        </div>
+
         <div class="glass-card p-5 flex items-center justify-between hover:shadow-lg transition">
             <div>
                 <p class="text-gray-500 text-sm">Produk Terlaris</p>
-                <p class="text-xl font-bold text-gray-800" id="produkTerlaris">-</p>
+                <p class="text-lg font-bold text-gray-800" id="produkTerlaris">-</p>
+                <p class="text-xs text-gray-400 mt-1">Total <span id="totalItemTerjual" class="font-bold text-gray-700">0</span> Item Terjual</p>
             </div>
             <div class="w-12 h-12 rounded-full bg-yellow-100 flex items-center justify-center">
                 <i class="fas fa-trophy text-2xl text-yellow-600"></i>
             </div>
         </div>
-        <div class="glass-card p-5 flex items-center justify-between hover:shadow-lg transition">
+
+        <div class="glass-card p-5 flex items-center justify-between hover:shadow-lg transition border-l-4 border-l-purple-500">
             <div>
-                <p class="text-gray-500 text-sm">Total Item Terjual</p>
-                <p class="text-2xl font-bold text-gray-800" id="totalItemTerjual">0</p>
+                <p class="text-gray-500 text-sm font-semibold">Bahan Terkonsumsi</p>
+                <p class="text-base font-bold text-purple-700" id="bahanTerbanyak">{{ $bahanTerkonsumsiTerbanyak ?? '-' }}</p>
+                <p class="text-xs text-gray-400 mt-1">Penggunaan Baku Terbanyak</p>
             </div>
             <div class="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center">
-                <i class="fas fa-box text-2xl text-purple-600"></i>
+                <i class="fas fa-cookie-bite text-2xl text-purple-600"></i>
             </div>
         </div>
     </div>
@@ -168,6 +188,7 @@
                             <th class="py-3 px-4">Tanggal</th>
                             <th class="py-3 px-4">Kasir</th>
                             <th class="py-3 px-4">Cabang</th>
+                            <th class="py-3 px-4">Metode</th>
                             <th class="py-3 px-4">Total</th>
                             <th class="py-3 px-4">Item</th>
                             <th class="py-3 px-4 text-center">Aksi</th>
@@ -228,6 +249,9 @@
                     <div><b>ID:</b> <span id="modalId"></span></div>
                     <div><b>Kasir:</b> <span id="modalKasir"></span></div>
                     <div><b>Cabang:</b> <span id="modalCabang"></span></div>
+                    <div><b>Metode Pembayaran:</b> <span id="modalMetode" class="font-bold"></span></div>
+                    <div id="modalRowBayar" class="hidden"><b>Tunai Diterima:</b> <span id="modalBayar"></span></div>
+                    <div id="modalRowKembali" class="hidden"><b>Uang Kembalian:</b> <span id="modalKembali" class="text-emerald-700 font-bold"></span></div>
                 </div>
                 <div class="border-t my-3"></div>
                 <div id="modalItems" class="space-y-2 text-sm max-h-60 overflow-y-auto"></div>
@@ -362,11 +386,48 @@
                 return sum + (t.items_detail ? t.items_detail.reduce((s, i) => s + i.jumlah, 0) : 0);
             }, 0);
 
-            document.getElementById('totalPenjualan').innerText = formatRupiah(total);
-            document.getElementById('totalTransaksi').innerText = count;
-            document.getElementById('rataTransaksi').innerText = formatRupiah(count ? total / count : 0);
-            document.getElementById('produkTerlaris').innerText = hitungProdukTerlaris(data);
-            document.getElementById('totalItemTerjual').innerText = totalItem.toLocaleString('id-ID');
+            const totalTunai = data.filter(t => (t.metode_pembayaran || '').toUpperCase() === 'TUNAI');
+            const totalQris = data.filter(t => (t.metode_pembayaran || '').toUpperCase() === 'QRIS');
+
+            const tunaiPenjualan = totalTunai.reduce((sum, t) => sum + t.total, 0);
+            const qrisPenjualan = totalQris.reduce((sum, t) => sum + t.total, 0);
+
+            const elTotalPenjualan = document.getElementById('totalPenjualan');
+            if (elTotalPenjualan) elTotalPenjualan.innerText = formatRupiah(total);
+
+            const elTotalTransaksi = document.getElementById('totalTransaksi');
+            if (elTotalTransaksi) elTotalTransaksi.innerText = count;
+
+            const elRataTransaksi = document.getElementById('rataTransaksi');
+            if (elRataTransaksi) elRataTransaksi.innerText = formatRupiah(count ? total / count : 0);
+
+            const elTotalTunaiPenjualan = document.getElementById('totalTunaiPenjualan');
+            if (elTotalTunaiPenjualan) elTotalTunaiPenjualan.innerText = formatRupiah(tunaiPenjualan);
+
+            const elTotalTunaiTransaksi = document.getElementById('totalTunaiTransaksi');
+            if (elTotalTunaiTransaksi) elTotalTunaiTransaksi.innerText = totalTunai.length;
+
+            const elTotalQrisPenjualan = document.getElementById('totalQrisPenjualan');
+            if (elTotalQrisPenjualan) elTotalQrisPenjualan.innerText = formatRupiah(qrisPenjualan);
+
+            const elTotalQrisTransaksi = document.getElementById('totalQrisTransaksi');
+            if (elTotalQrisTransaksi) elTotalQrisTransaksi.innerText = totalQris.length;
+
+            const elProdukTerlaris = document.getElementById('produkTerlaris');
+            if (elProdukTerlaris) elProdukTerlaris.innerText = hitungProdukTerlaris(data);
+
+            const elTotalItemTerjual = document.getElementById('totalItemTerjual');
+            if (elTotalItemTerjual) elTotalItemTerjual.innerText = totalItem.toLocaleString('id-ID');
+
+            let bahanTerbanyakText = '-';
+            if (bahanData && bahanData.length > 0) {
+                const sortedBahan = [...bahanData].sort((a, b) => (b.total_pcs || 0) - (a.total_pcs || 0));
+                if (sortedBahan[0] && sortedBahan[0].total_pcs > 0) {
+                    bahanTerbanyakText = `${sortedBahan[0].nama} (${sortedBahan[0].total_pcs.toLocaleString('id-ID')} pcs)`;
+                }
+            }
+            const elBahanTerbanyak = document.getElementById('bahanTerbanyak');
+            if (elBahanTerbanyak) elBahanTerbanyak.innerText = bahanTerbanyakText;
 
             const searchTerm = document.getElementById('searchTransaksi').value.toLowerCase();
             let displayData = data;
@@ -402,10 +463,21 @@
                         <td class="py-3 px-4">${trx.tanggal}</td>
                         <td class="py-3 px-4">${trx.kasir}</td>
                         <td class="py-3 px-4">${trx.cabang}</td>
+                        <td class="py-3 px-4">
+                            ${trx.metode_pembayaran === 'QRIS' ? `
+                                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-100 text-blue-700 border border-blue-200">
+                                    📱 QRIS
+                                </span>
+                            ` : `
+                                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                                    💵 TUNAI
+                                </span>
+                            `}
+                        </td>
                         <td class="py-3 px-4 font-semibold text-[#E63946]">${formatRupiah(trx.total)}</td>
                         <td class="py-3 px-4 text-xs text-gray-500 max-w-xs truncate">${trx.items || '-'}</td>
                         <td class="py-3 px-4 text-center">
-                            <button onclick="lihatDetail('${trx.id}')" class="px-2 py-1 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs transition flex items-center gap-1 mx-auto">
+                            <button onclick="lihatDetail('${trx.id}')" class="px-2 py-1 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs transition flex items-center gap-1 mx-auto cursor-pointer">
                                 <i class="fas fa-eye"></i> Detail
                             </button>
                         </td>
@@ -661,6 +733,21 @@
             document.getElementById('modalCabang').innerText = trx.cabang;
             document.getElementById('modalTanggal').innerText = trx.tanggal;
             
+            const metodeText = (trx.metode_pembayaran || 'TUNAI').toUpperCase();
+            document.getElementById('modalMetode').innerText = metodeText === 'QRIS' ? '📱 QRIS' : '💵 TUNAI';
+            
+            const rowBayar = document.getElementById('modalRowBayar');
+            const rowKembali = document.getElementById('modalRowKembali');
+            if (metodeText === 'QRIS') {
+                rowBayar?.classList.add('hidden');
+                rowKembali?.classList.add('hidden');
+            } else {
+                rowBayar?.classList.remove('hidden');
+                rowKembali?.classList.remove('hidden');
+                document.getElementById('modalBayar').innerText = formatRupiah(trx.bayar || trx.total);
+                document.getElementById('modalKembali').innerText = formatRupiah(trx.kembali || 0);
+            }
+
             const itemsEl = document.getElementById('modalItems');
             if (trx.items_detail && trx.items_detail.length) {
                 itemsEl.innerHTML = trx.items_detail.map(item => {
@@ -739,9 +826,10 @@
             showLoading();
             const periode = document.getElementById('periodeSelect').value;
             const cabang = document.getElementById('cabangLaporan').value;
+            const metode = document.getElementById('metodeLaporan').value;
             const dari = document.getElementById('tglMulai').value;
             const sampai = document.getElementById('tglSelesai').value;
-            let url = `?periode=${periode}&cabang=${cabang}`;
+            let url = `?periode=${periode}&cabang=${cabang}&metode_pembayaran=${metode}`;
             if (periode === 'custom') url += `&dari=${dari}&sampai=${sampai}`;
             window.location.href = url;
         };

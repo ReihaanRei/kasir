@@ -12,6 +12,7 @@ use App\Models\Transaksi;
 use App\Models\DetailTransaksi;
 use App\Models\Kategori;
 use App\Models\Promo;
+use App\Models\ProdukProduksi;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -233,7 +234,7 @@ class AdminController extends Controller
 
     public function barang(Request $request)
     {
-        $query = Barang::with(['kategori', 'reseps.produkProduksi']);
+        $query = Barang::with(['kategori', 'reseps.produkProduksi', 'saus', 'freeItem']);
 
         // 🔍 SEARCH
         if ($request->search) {
@@ -316,6 +317,8 @@ class AdminController extends Controller
         $totalUsers = User::count();
         $totalAdmin = User::where('role', 'admin')->count();
         $totalKasir = User::where('role', 'kasir')->count();
+        $totalOwner = User::where('role', 'owner')->count();
+        $totalAdminCabang = User::where('role', 'admin_cabang')->count();
         $totalAktif = User::where('is_aktif', true)->count();
         $totalNonaktif = User::where('is_aktif', false)->count();
 
@@ -338,7 +341,17 @@ class AdminController extends Controller
 
         $cabangs = Cabang::all();
 
-        return view('admin.kelolaPengguna', compact('users', 'cabangs', 'totalUsers', 'totalAdmin', 'totalKasir', 'totalAktif', 'totalNonaktif'));
+        return view('admin.kelolaPengguna', compact(
+            'users',
+            'cabangs',
+            'totalUsers',
+            'totalAdmin',
+            'totalKasir',
+            'totalOwner',
+            'totalAdminCabang',
+            'totalAktif',
+            'totalNonaktif'
+        ));
     }
 
     public function stok(Request $request)
@@ -470,14 +483,19 @@ class AdminController extends Controller
         // ======================
         $periode = $request->get('periode', 'minggu');
         $cabang = $request->get('cabang');
+        $metodePembayaran = $request->get('metode_pembayaran', 'all');
 
         $now = Carbon::now();
 
         // ======================
-        // FILTER CABANG
+        // FILTER CABANG & METODE PEMBAYARAN
         // ======================
         if (!empty($cabang) && $cabang !== 'all') {
             $query->where('id_cabang', $cabang);
+        }
+
+        if (!empty($metodePembayaran) && $metodePembayaran !== 'all') {
+            $query->where('metode_pembayaran', $metodePembayaran);
         }
 
         // ======================
@@ -538,12 +556,20 @@ class AdminController extends Controller
         $totalTransaksi = $transaksisRaw->count();
         $rataTransaksi = $totalTransaksi ? $totalPenjualan / $totalTransaksi : 0;
 
+        $totalTunaiPenjualan = $transaksisRaw->where('metode_pembayaran', 'tunai')->sum('total_harga');
+        $totalTunaiTransaksi = $transaksisRaw->where('metode_pembayaran', 'tunai')->count();
+        $totalQrisPenjualan = $transaksisRaw->where('metode_pembayaran', 'qris')->sum('total_harga');
+        $totalQrisTransaksi = $transaksisRaw->where('metode_pembayaran', 'qris')->count();
+
         // ======================
         // PRODUK TERLARIS (SINKRON)
         // ======================
-        $produkTerlaris = DetailTransaksi::whereHas('transaksi', function ($q) use ($cabang, $start, $end) {
+        $produkTerlaris = DetailTransaksi::whereHas('transaksi', function ($q) use ($cabang, $metodePembayaran, $start, $end) {
             if (!empty($cabang) && $cabang !== 'all') {
                 $q->where('id_cabang', $cabang);
+            }
+            if (!empty($metodePembayaran) && $metodePembayaran !== 'all') {
+                $q->where('metode_pembayaran', $metodePembayaran);
             }
 
             $q->whereBetween('tanggal_transaksi', [$start, $end]);
@@ -571,6 +597,9 @@ class AdminController extends Controller
                 'kasir' => $t->kasir->name ?? '-',
                 'cabang' => $t->cabang->nama ?? '-',
                 'cabang_id' => $t->id_cabang,
+                'metode_pembayaran' => strtoupper($t->metode_pembayaran ?? 'TUNAI'),
+                'bayar' => (float) ($t->bayar ?? $t->total_harga),
+                'kembali' => (float) ($t->kembali ?? 0),
                 'total_kotor' => $totalKotor,
                 'total_diskon' => $totalDiskon,
                 'total' => $t->total_harga,
@@ -612,9 +641,12 @@ class AdminController extends Controller
         // ======================
         // LAPORAN PENGGUNAAN BAHAN (BASE PRODUCTS)
         // ======================
-        $komposisiQuery = \App\Models\DetailTransaksiKomposisi::whereHas('detailTransaksi.transaksi', function ($q) use ($cabang, $start, $end) {
+        $komposisiQuery = \App\Models\DetailTransaksiKomposisi::whereHas('detailTransaksi.transaksi', function ($q) use ($cabang, $metodePembayaran, $start, $end) {
             if (!empty($cabang) && $cabang !== 'all') {
                 $q->where('id_cabang', $cabang);
+            }
+            if (!empty($metodePembayaran) && $metodePembayaran !== 'all') {
+                $q->where('metode_pembayaran', $metodePembayaran);
             }
             $q->whereBetween('tanggal_transaksi', [$start, $end]);
         })
@@ -630,6 +662,11 @@ class AdminController extends Controller
             ];
         });
 
+        $bahanTerbanyakObj = $laporanKomposisi->sortByDesc('total_pcs')->first();
+        $bahanTerkonsumsiTerbanyak = ($bahanTerbanyakObj && ($bahanTerbanyakObj['total_pcs'] ?? 0) > 0) 
+            ? $bahanTerbanyakObj['nama'] . ' (' . number_format($bahanTerbanyakObj['total_pcs'], 0, ',', '.') . ' pcs)' 
+            : '-';
+
         // ======================
         // CABANG
         // ======================
@@ -641,7 +678,12 @@ class AdminController extends Controller
             'totalPenjualan' => $totalPenjualan,
             'totalTransaksi' => $totalTransaksi,
             'rataTransaksi' => $rataTransaksi,
+            'totalTunaiPenjualan' => $totalTunaiPenjualan,
+            'totalTunaiTransaksi' => $totalTunaiTransaksi,
+            'totalQrisPenjualan' => $totalQrisPenjualan,
+            'totalQrisTransaksi' => $totalQrisTransaksi,
             'produkTerlaris' => $namaProdukTerlaris,
+            'bahanTerkonsumsiTerbanyak' => $bahanTerkonsumsiTerbanyak,
             'totalItemTerjual' => $totalItemTerjual,
             'laporanKomposisi' => $laporanKomposisi,
         ]);
@@ -653,14 +695,19 @@ class AdminController extends Controller
 
         $periode = $request->get('periode', 'minggu');
         $cabang = $request->get('cabang');
+        $metodePembayaran = $request->get('metode_pembayaran', 'all');
 
         $now = Carbon::now();
 
         // ======================
-        // FILTER CABANG
+        // FILTER CABANG & METODE
         // ======================
         if ($cabang && $cabang !== 'all') {
             $query->where('id_cabang', $cabang);
+        }
+
+        if ($metodePembayaran && $metodePembayaran !== 'all') {
+            $query->where('metode_pembayaran', $metodePembayaran);
         }
 
         // ======================
@@ -703,9 +750,12 @@ class AdminController extends Controller
         $transaksis = $query->latest()->get();
 
         // LAPORAN KONSUMSI BAHAN
-        $komposisiQuery = \App\Models\DetailTransaksiKomposisi::whereHas('detailTransaksi.transaksi', function ($q) use ($cabang, $start, $end) {
+        $komposisiQuery = \App\Models\DetailTransaksiKomposisi::whereHas('detailTransaksi.transaksi', function ($q) use ($cabang, $metodePembayaran, $start, $end) {
             if ($cabang && $cabang !== 'all') {
                 $q->where('id_cabang', $cabang);
+            }
+            if ($metodePembayaran && $metodePembayaran !== 'all') {
+                $q->where('metode_pembayaran', $metodePembayaran);
             }
             $q->whereBetween('tanggal_transaksi', [$start, $end]);
         })
@@ -722,7 +772,7 @@ class AdminController extends Controller
 
             // --- SECTION 1 ---
             fputcsv($handle, ['LAPORAN PENJUALAN MENU']);
-            fputcsv($handle, ['ID Transaksi', 'Tanggal', 'Kasir', 'Cabang', 'Subtotal Kotor', 'Diskon Promo', 'Total Akhir (Bersih)', 'Item']);
+            fputcsv($handle, ['ID Transaksi', 'Tanggal', 'Kasir', 'Cabang', 'Metode Pembayaran', 'Subtotal Kotor', 'Diskon Promo', 'Total Akhir (Bersih)', 'Bayar', 'Kembali', 'Item']);
 
             foreach ($transaksis as $t) {
                 $items = $t->details
@@ -745,9 +795,12 @@ class AdminController extends Controller
                     Carbon::parse($t->tanggal_transaksi)->format('Y-m-d H:i'), 
                     $t->kasir->name ?? '-', 
                     $t->cabang->nama ?? '-', 
+                    strtoupper($t->metode_pembayaran ?? 'TUNAI'),
                     $totalKotor,
                     $totalDiskon,
                     $t->total_harga, 
+                    (float) ($t->bayar ?? $t->total_harga),
+                    (float) ($t->kembali ?? 0),
                     $items
                 ]);
             }
@@ -783,11 +836,14 @@ class AdminController extends Controller
         // validasi
         $request->validate([
             'name' => 'required',
-            'username' => 'required|unique:users,username,',
-            'role' => 'required',
+            'username' => 'required|unique:users,username',
+            'role' => 'required|in:admin,kasir,owner,admin_cabang',
             'password' => 'required|min:3',
             'cabang_id' => 'nullable|exists:cabangs,id',
             'is_aktif' => 'nullable|boolean',
+        ], [
+            'role.in' => 'Role pengguna yang dipilih tidak valid.',
+            'username.unique' => 'Username ini sudah digunakan oleh pengguna lain.',
         ]);
         // simpan ke database
         User::create([
@@ -809,10 +865,13 @@ class AdminController extends Controller
         $request->validate([
             'name' => 'required',
             'username' => 'required|unique:users,username,' . $user->id,
-            'role' => 'required',
+            'role' => 'required|in:admin,kasir,owner,admin_cabang',
             'password' => 'nullable|min:3',
             'cabang_id' => 'nullable|exists:cabangs,id',
             'is_aktif' => 'nullable|boolean',
+        ], [
+            'role.in' => 'Role pengguna yang dipilih tidak valid.',
+            'username.unique' => 'Username ini sudah digunakan oleh pengguna lain.',
         ]);
 
         $user->update([
@@ -882,13 +941,22 @@ class AdminController extends Controller
             $gambar = $request->file('gambar')->store('barang', 'public');
         }
 
+        $isMix = $request->has('is_mix') ? 1 : 0;
+        $allowedSausIds = $isMix ? array_values(array_map('intval', (array) $request->allowed_saus_ids)) : null;
+
         $barang = Barang::create([
             'nama' => $request->nama,
             'harga' => $request->harga,
             'gambar' => $gambar,
             'kategori_id' => $request->kategori_id,
-            'is_mix' => $request->has('is_mix') ? 1 : 0,
+            'is_mix' => $isMix,
             'total_pcs' => $request->total_pcs ?? 0,
+            'saus_id' => $isMix ? null : $request->saus_id,
+            'gramasi_saus' => $isMix ? 0 : ($request->gramasi_saus ?? 0),
+            'total_gramasi_saus' => $isMix ? ($request->total_gramasi_saus ?? 0) : 0,
+            'allowed_saus_ids' => $allowedSausIds,
+            'free_item_id' => $request->free_item_id,
+            'free_item_qty' => $request->free_item_qty ?? 0,
         ]);
 
         // Save recipes
@@ -906,6 +974,7 @@ class AdminController extends Controller
 
         return back()->with('success', 'Barang berhasil ditambahkan');
     }
+
     public function updateBarang(Request $request)
     {
         $barang = Barang::findOrFail($request->id);
@@ -932,13 +1001,22 @@ class AdminController extends Controller
             $gambar = $request->file('gambar')->store('barang', 'public');
         }
 
+        $isMix = $request->has('is_mix') ? 1 : 0;
+        $allowedSausIds = $isMix ? array_values(array_map('intval', (array) $request->allowed_saus_ids)) : null;
+
         $barang->update([
             'nama' => $request->nama,
             'harga' => $request->harga,
             'gambar' => $gambar,
             'kategori_id' => $request->kategori_id,
-            'is_mix' => $request->has('is_mix') ? 1 : 0,
+            'is_mix' => $isMix,
             'total_pcs' => $request->total_pcs ?? 0,
+            'saus_id' => $isMix ? null : $request->saus_id,
+            'gramasi_saus' => $isMix ? 0 : ($request->gramasi_saus ?? 0),
+            'total_gramasi_saus' => $isMix ? ($request->total_gramasi_saus ?? 0) : 0,
+            'allowed_saus_ids' => $allowedSausIds,
+            'free_item_id' => $request->free_item_id,
+            'free_item_qty' => $request->free_item_qty ?? 0,
         ]);
 
         // Sync recipes
@@ -1223,14 +1301,19 @@ class AdminController extends Controller
         // ======================
         $periode = $request->get('periode', 'minggu');
         $cabang = $request->get('cabang');
+        $metodePembayaran = $request->get('metode_pembayaran', 'all');
 
         $now = Carbon::now();
 
         // ======================
-        // FILTER CABANG
+        // FILTER CABANG & METODE
         // ======================
         if (!empty($cabang) && $cabang !== 'all') {
             $query->where('id_cabang', $cabang);
+        }
+
+        if (!empty($metodePembayaran) && $metodePembayaran !== 'all') {
+            $query->where('metode_pembayaran', $metodePembayaran);
         }
 
         // ======================
@@ -1281,6 +1364,11 @@ class AdminController extends Controller
         $totalTransaksi = $transaksisRaw->count();
         $rataTransaksi = $totalTransaksi ? $totalPenjualan / $totalTransaksi : 0;
 
+        $totalTunaiPenjualan = $transaksisRaw->where('metode_pembayaran', 'tunai')->sum('total_harga');
+        $totalTunaiTransaksi = $transaksisRaw->where('metode_pembayaran', 'tunai')->count();
+        $totalQrisPenjualan = $transaksisRaw->where('metode_pembayaran', 'qris')->sum('total_harga');
+        $totalQrisTransaksi = $transaksisRaw->where('metode_pembayaran', 'qris')->count();
+
         $totalPotonganDiskon = $transaksisRaw->sum(function ($t) {
             $totalKotor = $t->details->sum(function ($d) {
                 return ($d->barang->harga ?? 0) * $d->jumlah;
@@ -1289,9 +1377,12 @@ class AdminController extends Controller
         });
 
         // PRODUK TERLARIS
-        $produkTerlaris = DetailTransaksi::whereHas('transaksi', function ($q) use ($cabang, $start, $end) {
+        $produkTerlaris = DetailTransaksi::whereHas('transaksi', function ($q) use ($cabang, $metodePembayaran, $start, $end) {
             if (!empty($cabang) && $cabang !== 'all') {
                 $q->where('id_cabang', $cabang);
+            }
+            if (!empty($metodePembayaran) && $metodePembayaran !== 'all') {
+                $q->where('metode_pembayaran', $metodePembayaran);
             }
             $q->whereBetween('tanggal_transaksi', [$start, $end]);
         })
@@ -1315,6 +1406,9 @@ class AdminController extends Controller
                 'tanggal' => Carbon::parse($t->tanggal_transaksi)->format('Y-m-d H:i'),
                 'kasir' => $t->kasir->name ?? '-',
                 'cabang' => $t->cabang->nama ?? '-',
+                'metode_pembayaran' => strtoupper($t->metode_pembayaran ?? 'TUNAI'),
+                'bayar' => (float) ($t->bayar ?? $t->total_harga),
+                'kembali' => (float) ($t->kembali ?? 0),
                 'total_kotor' => $totalKotor,
                 'total_diskon' => $totalDiskon,
                 'total' => $t->total_harga,
@@ -1335,9 +1429,12 @@ class AdminController extends Controller
         });
 
         // LAPORAN KONSUMSI BAHAN
-        $komposisiQuery = \App\Models\DetailTransaksiKomposisi::whereHas('detailTransaksi.transaksi', function ($q) use ($cabang, $start, $end) {
+        $komposisiQuery = \App\Models\DetailTransaksiKomposisi::whereHas('detailTransaksi.transaksi', function ($q) use ($cabang, $metodePembayaran, $start, $end) {
             if (!empty($cabang) && $cabang !== 'all') {
                 $q->where('id_cabang', $cabang);
+            }
+            if (!empty($metodePembayaran) && $metodePembayaran !== 'all') {
+                $q->where('metode_pembayaran', $metodePembayaran);
             }
             $q->whereBetween('tanggal_transaksi', [$start, $end]);
         })
@@ -1352,6 +1449,11 @@ class AdminController extends Controller
                 'total_pcs' => (int) $k->total_pcs,
             ];
         });
+
+        $bahanTerbanyakObj = $laporanKomposisi->sortByDesc('total_pcs')->first();
+        $bahanTerkonsumsiTerbanyak = ($bahanTerbanyakObj && ($bahanTerbanyakObj['total_pcs'] ?? 0) > 0) 
+            ? $bahanTerbanyakObj['nama'] . ' (' . number_format($bahanTerbanyakObj['total_pcs'], 0, ',', '.') . ' pcs)' 
+            : '-';
 
         // Nama cabang aktif
         $namaCabang = 'Semua Cabang';
@@ -1371,7 +1473,12 @@ class AdminController extends Controller
             'totalPenjualan',
             'totalTransaksi',
             'rataTransaksi',
+            'totalTunaiPenjualan',
+            'totalTunaiTransaksi',
+            'totalQrisPenjualan',
+            'totalQrisTransaksi',
             'namaProdukTerlaris',
+            'bahanTerkonsumsiTerbanyak',
             'totalItemTerjual',
             'totalPotonganDiskon'
         ))->setPaper('a4', 'portrait');
@@ -1624,5 +1731,142 @@ class AdminController extends Controller
         $promo->delete();
 
         return back()->with('success', "Promo '{$nama}' berhasil dihapus.");
+    }
+
+    // ==========================================
+    // 📦 MANAJEMEN PERMINTAAN RESTOK (ADMIN UTAMA)
+    // ==========================================
+    public function permintaanRestok(Request $request)
+    {
+        $query = \App\Models\RequestStok::with(['cabang', 'user', 'details.produkProduksi', 'histories.user']);
+
+        if ($request->search) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('kode_request', 'like', '%' . $search . '%')
+                  ->orWhereHas('cabang', function ($qc) use ($search) {
+                      $qc->where('nama', 'like', '%' . $search . '%');
+                  });
+            });
+        }
+
+        if ($request->status && $request->status !== 'all') {
+            $query->where('status', $request->status);
+        }
+
+        if ($request->cabang && $request->cabang !== 'all') {
+            $query->where('cabang_id', $request->cabang);
+        }
+
+        $requests = $query->orderBy('id', 'desc')->paginate(10);
+        $requests->appends($request->all());
+
+        $cabangs = Cabang::all();
+
+        return view('admin.permintaanRestok', compact('requests', 'cabangs'));
+    }
+
+    public function detailRequestStokJson($id)
+    {
+        $reqStok = \App\Models\RequestStok::with(['cabang', 'user', 'details.produkProduksi', 'histories.user'])->findOrFail($id);
+        return response()->json([
+            'success' => true,
+            'data' => $reqStok
+        ]);
+    }
+
+    public function updateRequestStokItems(Request $request, $id)
+    {
+        $reqStok = \App\Models\RequestStok::with('details')->findOrFail($id);
+
+        if (!in_array($reqStok->status, ['menunggu', 'dikonfirmasi'])) {
+            return back()->with('error', 'Item request tidak dapat diubah pada status saat ini.');
+        }
+
+        $request->validate([
+            'items' => 'required|array',
+            'items.*.id' => 'required|exists:request_stok_details,id',
+            'items.*.jumlah_disetujui' => 'required|numeric|min:0',
+        ]);
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $reqStok) {
+            foreach ($request->items as $item) {
+                $detail = \App\Models\RequestStokDetail::findOrFail($item['id']);
+                $detail->update([
+                    'jumlah_disetujui' => (float) $item['jumlah_disetujui'],
+                ]);
+            }
+
+            \App\Models\RequestStokHistory::create([
+                'request_stok_id' => $reqStok->id,
+                'user_id' => session('user_id'),
+                'aksi' => 'Diedit',
+                'keterangan' => 'Jumlah disetujui diubah oleh Admin Utama (' . session('name') . ')',
+            ]);
+        });
+
+        return back()->with('success', 'Jumlah stok disetujui berhasil diperbarui.');
+    }
+
+    public function konfirmasiRequestStok($id)
+    {
+        $reqStok = \App\Models\RequestStok::findOrFail($id);
+
+        if ($reqStok->status !== 'menunggu') {
+            return back()->with('error', 'Hanya request dengan status "Menunggu Konfirmasi" yang dapat dikonfirmasi.');
+        }
+
+        $reqStok->update(['status' => 'dikonfirmasi']);
+
+        \App\Models\RequestStokHistory::create([
+            'request_stok_id' => $reqStok->id,
+            'user_id' => session('user_id'),
+            'aksi' => 'Dikonfirmasi',
+            'keterangan' => 'Permintaan restok dikonfirmasi oleh Admin Utama (' . session('name') . ')',
+        ]);
+
+        return back()->with('success', 'Permintaan restok telah dikonfirmasi!');
+    }
+
+    public function kirimRequestStok($id)
+    {
+        $reqStok = \App\Models\RequestStok::findOrFail($id);
+
+        if (!in_array($reqStok->status, ['dikonfirmasi', 'menunggu'])) {
+            return back()->with('error', 'Request stok harus dikonfirmasi terlebih dahulu sebelum dikirim.');
+        }
+
+        $reqStok->update(['status' => 'dikirim']);
+
+        \App\Models\RequestStokHistory::create([
+            'request_stok_id' => $reqStok->id,
+            'user_id' => session('user_id'),
+            'aksi' => 'Dikirim',
+            'keterangan' => 'Stok disiapkan & dikirim oleh Admin Utama (' . session('name') . ')',
+        ]);
+
+        return back()->with('success', 'Stok berhasil dikirim! Menunggu konfirmasi penerimaan dari Admin Cabang.');
+    }
+
+    public function batalkanRequestStok(Request $request, $id)
+    {
+        $reqStok = \App\Models\RequestStok::findOrFail($id);
+
+        if ($reqStok->status === 'selesai') {
+            return back()->with('error', 'Request yang sudah selesai tidak dapat dibatalkan.');
+        }
+
+        $alasan = $request->alasan ? ' (Alasan: ' . $request->alasan . ')' : '';
+
+        $reqStok->update(['status' => 'dibatalkan']);
+
+        \App\Models\RequestStokHistory::create([
+            'request_stok_id' => $reqStok->id,
+            'user_id' => session('user_id'),
+            'aksi' => 'Dibatalkan',
+            'keterangan' => 'Permintaan dibatalkan oleh Admin Utama (' . session('name') . ')' . $alasan,
+        ]);
+
+        return back()->with('success', 'Permintaan restok berhasil dibatalkan.');
     }
 }

@@ -1,0 +1,157 @@
+================================================================================
+                    DOKUMEN SPESIFIKASI USE CASE SISTEM POS
+                                "INI JAJANS"
+================================================================================
+
+Dokumen ini memuat daftar lengkap Use Case, Aktor, Hak Akses, serta Deskripsi Alur 
+Penggunaan Sistem Informasi Point of Sales (POS) & Manajemen Stok "Ini Jajans".
+
+--------------------------------------------------------------------------------
+1. DAFTAR AKTOR SISTEM
+--------------------------------------------------------------------------------
+1.  ADMIN UTAMA (Aktor Utama Sistem)
+    Pengelola pusat yang memiliki akses penuh terhadap seluruh data master, stok pusat, 
+    manajemen pengguna, pengaturan promo, persetujuan restok cabang, dan laporan global.
+
+2.  ADMIN CABANG (Aktor Pengelola Cabang)
+    Pengelola cabang operasional yang bertugas memantau stok bahan baku cabang, 
+    mengajukan permintaan restok ke Admin Utama, mengonfirmasi penerimaan barang, 
+    dan meninjau laporan penjualan cabang.
+
+3.  KASIR (Aktor Operasional POS)
+    Petugas melayani transaksi penjualan harian pelanggan, memproses kombinasi menu mix, 
+    mengisi opsi saus & free item, menerima pembayaran Tunai/QRIS, serta mencetak struk.
+
+4.  OWNER (Aktor Eksekutif)
+    Pemilik usaha yang memiliki akses khusus read-only untuk memantau performa penjualan, 
+    analisis penggunaan bahan baku, serta mengunduh/mencetak laporan resmi.
+
+--------------------------------------------------------------------------------
+2. MATRIKS HAK AKSES USE CASE
+--------------------------------------------------------------------------------
+| ID Use Case | Nama Use Case                          | Admin Utama | Admin Cabang | Kasir | Owner |
+| :---        | :---                                   | :---:       | :---:        | :---: | :---: |
+| UC-01       | Login Autentikasi Pengguna             |  v          |  v           |  v    |  v    |
+| UC-02       | Logout Pengguna                        |  v          |  v           |  v    |  v    |
+| UC-03       | Kelola Kategori Barang                 |  v          |  -           |  -    |  -    |
+| UC-04       | Kelola Bahan Baku (Produk Produksi)    |  v          |  -           |  -    |  -    |
+| UC-05       | Kelola Menu Penjualan & Resep          |  v          |  -           |  -    |  -    |
+| UC-06       | Kelola Data Cabang                     |  v          |  -           |  -    |  -    |
+| UC-07       | Kelola Pengguna & Peran (Role)         |  v          |  -           |  -    |  -    |
+| UC-08       | Injeksi Stok Produksi Mingguan         |  v          |  -           |  -    |  -    |
+| UC-09       | Kelola Promo & Diskon                  |  v          |  -           |  -    |  -    |
+| UC-10       | Pengajuan Request Stok Cabang          |  -          |  v           |  -    |  -    |
+| UC-11       | Memproses Permintaan Restok Cabang    |  v          |  -           |  -    |  -    |
+| UC-12       | Konfirmasi Penerimaan Barang Restok   |  -          |  v           |  -    |  -    |
+| UC-13       | Transaksi Menu Standar & Mix Topping   |  -          |  -           |  v    |  -    |
+| UC-14       | Transaksi Saus Gramasi & Free Item    |  -          |  -           |  v    |  -    |
+| UC-15       | Memproses Pembayaran (Tunai & QRIS)    |  -          |  -           |  v    |  -    |
+| UC-16       | Mencetak Struk Pembayaran              |  -          |  -           |  v    |  -    |
+| UC-17       | Memantau Laporan Penjualan & Bahan     |  v          |  v (Cabang)  |  -    |  v    |
+| UC-18       | Ekspor Laporan CSV & Cetak PDF         |  v          |  v (Cabang)  |  -    |  v    |
+
+--------------------------------------------------------------------------------
+3. Rincian Deskripsi Use Case (Use Case Descriptions)
+--------------------------------------------------------------------------------
+
+[UC-01] Login Autentikasi Pengguna
+- Aktor: Admin Utama, Admin Cabang, Kasir, Owner
+- Deskripsi: Pengguna memasukkan username dan password untuk masuk ke dalam sistem.
+- Prekondisi: Pengguna berada di halaman login `/login`.
+- Alur Utama:
+  1. Pengguna menginputkan username dan password.
+  2. Sistem memvalidasi kredensial pengguna dan status keaktifan akun.
+  3. Sistem mengarahkan pengguna ke halaman dashboard sesuai dengan role masing-masing:
+     - Admin Utama -> `/admin`
+     - Admin Cabang -> `/admin-cabang/stok`
+     - Kasir -> `/transaksi`
+     - Owner -> `/owner/laporan`
+
+[UC-02] Logout Pengguna
+- Aktor: Admin Utama, Admin Cabang, Kasir, Owner
+- Deskripsi: Pengguna mengakhiri sesi autentikasi dan keluar dari sistem.
+- Alur Utama: Pengguna menekan tombol Logout pada sidebar/header, sesi dihancurkan, sistem mengarahkan ke halaman login.
+
+[UC-03] Kelola Kategori Barang
+- Aktor: Admin Utama
+- Deskripsi: Menambahkan, merubah, dan menghapus kategori produk.
+- Alur Utama: Admin membuka halaman Kelola Barang, menginputkan nama kategori baru, atau menghapus kategori yang ada.
+
+[UC-04] Kelola Bahan Baku (Produk Produksi)
+- Aktor: Admin Utama
+- Deskripsi: Mengelola data master bahan baku dasar produksi (Dimsum, Gyoza, Lumpia, Saus, Chili Oil).
+- Alur Utama: Admin membuka halaman Kelola Bahan Baku, mengisi nama dan satuan produk produksi. Sistem menginisialisasi stok 0 untuk semua cabang aktif.
+
+[UC-05] Kelola Menu Penjualan & Resep
+- Aktor: Admin Utama
+- Deskripsi: Mengelola produk menu yang dijual ke pelanggan serta menentukan komposisi resepnya.
+- Alur Utama: Admin menginputkan nama menu, harga, foto, memilih tipe menu (Standar atau Mix), lalu menentukan resep bahan baku penyusunnya.
+
+[UC-06] Kelola Data Cabang
+- Aktor: Admin Utama
+- Deskripsi: Mengelola unit cabang usaha "Ini Jajans".
+- Alur Utama: Admin menambahkan cabang baru beserta alamat dan kontak operasional.
+
+[UC-07] Kelola Pengguna & Peran (Role)
+- Aktor: Admin Utama
+- Deskripsi: Membuat akun pegawai baru dan menentukan perannya (Admin Utama, Admin Cabang, Kasir, Owner).
+- Alur Utama: Admin membuka Kelola Pengguna, mengisi nama, username, password, role, dan cabang penempatan.
+
+[UC-08] Injeksi Stok Produksi Mingguan
+- Aktor: Admin Utama
+- Deskripsi: Mengisi saldo pasokan hasil produksi mingguan ke cabang.
+- Alur Utama: Admin membuka Kelola Stok, memilih modal "Produksi Mingguan", memilih cabang tujuan, menginputkan kuantitas tambahan, dan menyimpan data.
+
+[UC-09] Kelola Promo & Diskon
+- Aktor: Admin Utama
+- Deskripsi: Membuat promo potongan harga (persen atau nominal).
+- Alur Utama: Admin menginputkan nama promo, nilai diskon, serta periode masa berlaku promo.
+
+[UC-10] Pengajuan Request Stok Cabang
+- Aktor: Admin Cabang
+- Deskripsi: Mengajukan permintaan pasokan bahan baku kepada Admin Utama.
+- Alur Utama: Admin Cabang memilih item bahan baku yang dibutuhkan, memasukkan kuantitas permintaan multi-item, dan mengirimkan formulir request stok.
+
+[UC-11] Memproses Permintaan Restok Cabang
+- Aktor: Admin Utama
+- Deskripsi: Meninjau, menyetujui, dan mengubah status kirim atas request stok cabang.
+- Alur Utama: Admin Utama membuka halaman Permintaan Restok, meninjau rincian item, mengonfirmasi pengajuan, lalu mengubah status menjadi "Dikirim".
+
+[UC-12] Konfirmasi Penerimaan Barang Restok
+- Aktor: Admin Cabang
+- Deskripsi: Mengonfirmasi fisik barang restok yang telah sampai di cabang.
+- Alur Utama: Admin Cabang menekan tombol "Konfirmasi Barang Sudah Sampai". Status berubah menjadi "Selesai", dan saldo stok cabang bertambah secara otomatis.
+
+[UC-13] Transaksi Menu Standar & Mix Topping
+- Aktor: Kasir
+- Deskripsi: Mengisi keranjang belanja pelanggan dengan menu standar maupun menu kombinasi mix.
+- Alur Utama: Kasir menekan menu pesanan. Jika menu mix, modal "Pilih Kombinasi" terbuka untuk mengisikan rincian dimsum/gyoza pilihan pelanggan. Sistem memvalidasi kapasitas porsi dan sisa stok cabang secara real-time.
+
+[UC-14] Transaksi Saus Gramasi & Free Item
+- Aktor: Kasir
+- Deskripsi: Mengonfigurasi saus gramasi (Saus Mentai, Spicy Mayo, Saus Keju) dan free item (Chili Oil).
+- Alur Utama: Kasir mengisikan gramasi saus atau memilih tombol cepat gramasi (8g, 16g, 24g). Sistem memvalidasi ketersediaan stok saus di cabang.
+
+[UC-15] Memproses Pembayaran (Tunai & QRIS)
+- Aktor: Kasir
+- Deskripsi: Memproses transaksi pembayaran pelanggan.
+- Alur Utama: Kasir memilih metode pembayaran. Jika Tunai, kasir menginputkan nominal diterima (atau menekan tombol cepat 10k, 20k, 50k, 100k, Uang Pas) dan sistem menghitung kembalian. Jika QRIS, nominal disesuaikan pas.
+
+[UC-16] Mencetak Struk Pembayaran
+- Aktor: Kasir
+- Deskripsi: Mencetak struk bukti pembayaran fisik untuk pelanggan.
+- Alur Utama: Setelah pembayaran berhasil, modal struk muncul. Kasir menekan tombol "Cetak" untuk melakukan cetak struk via printer thermal/browser.
+
+[UC-17] Memantau Laporan Penjualan & Penggunaan Bahan
+- Aktor: Admin Utama, Owner, Admin Cabang
+- Deskripsi: Melihat analisis performa omzet dan jumlah fisik konsumsi bahan baku.
+- Alur Utama: Pengguna membuka halaman Laporan Penjualan, menerapkan filter periode (Hari Ini, Minggu Ini, Bulan Ini, Kustom), cabang, dan metode pembayaran. Sistem menampilkan 5 kartu statistik, grafik tren Chart.js, serta tabel rincian transaksi & komposisi bahan.
+
+[UC-18] Ekspor Laporan CSV & Cetak PDF
+- Aktor: Admin Utama, Owner, Admin Cabang
+- Deskripsi: Mengunduh data laporan penjualan dan bahan ke dalam file CSV (Excel) atau dokumen PDF.
+- Alur Utama: Pengguna menekan tombol "Unduh CSV" atau "Unduh PDF". Sistem menghasilkan berkas sesuai filter data yang aktif dan secara otomatis mengunduhnya ke perangkat pengguna.
+
+================================================================================
+                         "MADE WITH LOVE - INI JAJANS"
+================================================================================

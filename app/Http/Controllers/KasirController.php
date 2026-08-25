@@ -89,10 +89,11 @@ class KasirController extends Controller
             // TAHAP 1: HITUNG KONSUMSI STOK KESELURUHAN
             // ==========================================
             foreach ($request->items as $item) {
-                $barang = Barang::with('reseps')->findOrFail($item['id']);
+                $barang = Barang::with(['reseps', 'saus', 'freeItem'])->findOrFail($item['id']);
+                $itemQty = (int) $item['jumlah'];
 
+                // 1. Base Product Stock (Dimsum/Gyoza/Lumpia)
                 if ($barang->is_mix) {
-                    // Validasi breakdown untuk mix menu
                     if (empty($item['breakdown'])) {
                         throw new \Exception("Detail kombinasi menu mix {$barang->nama} belum ditentukan");
                     }
@@ -109,11 +110,10 @@ class KasirController extends Controller
                             if (!isset($requiredStocks[$prodId])) {
                                 $requiredStocks[$prodId] = 0;
                             }
-                            $requiredStocks[$prodId] += $qty * $item['jumlah'];
+                            $requiredStocks[$prodId] += $qty * $itemQty;
                         }
                     }
                 } else {
-                    // Gunakan standard resep
                     if ($barang->reseps->isEmpty()) {
                         throw new \Exception("Resep untuk menu {$barang->nama} belum dikonfigurasi oleh admin");
                     }
@@ -123,8 +123,46 @@ class KasirController extends Controller
                         if (!isset($requiredStocks[$prodId])) {
                             $requiredStocks[$prodId] = 0;
                         }
-                        $requiredStocks[$prodId] += $resep->jumlah * $item['jumlah'];
+                        $requiredStocks[$prodId] += $resep->jumlah * $itemQty;
                     }
+                }
+
+                // 2. Sauce Stock Calculation
+                if ($barang->is_mix) {
+                    if ($barang->total_gramasi_saus > 0) {
+                        $sauces = $item['sauces'] ?? [];
+                        $sumGrams = array_sum($sauces);
+
+                        if (abs($sumGrams - $barang->total_gramasi_saus) > 0.01) {
+                            throw new \Exception("Total gramasi saus untuk menu {$barang->nama} harus tepat {$barang->total_gramasi_saus} gram (saat ini: {$sumGrams} gram)");
+                        }
+
+                        foreach ($sauces as $sausId => $grams) {
+                            if ($grams > 0) {
+                                if (!isset($requiredStocks[$sausId])) {
+                                    $requiredStocks[$sausId] = 0;
+                                }
+                                $requiredStocks[$sausId] += $grams * $itemQty;
+                            }
+                        }
+                    }
+                } else {
+                    if ($barang->saus_id && $barang->gramasi_saus > 0) {
+                        $sausId = $barang->saus_id;
+                        if (!isset($requiredStocks[$sausId])) {
+                            $requiredStocks[$sausId] = 0;
+                        }
+                        $requiredStocks[$sausId] += $barang->gramasi_saus * $itemQty;
+                    }
+                }
+
+                // 3. Free Item Stock Calculation
+                if ($barang->free_item_id && $barang->free_item_qty > 0) {
+                    $freeId = $barang->free_item_id;
+                    if (!isset($requiredStocks[$freeId])) {
+                        $requiredStocks[$freeId] = 0;
+                    }
+                    $requiredStocks[$freeId] += $barang->free_item_qty * $itemQty;
                 }
             }
 
@@ -160,12 +198,12 @@ class KasirController extends Controller
                     'jumlah' => $reqQty,
                     'stok_sebelum' => $stokSebelum,
                     'stok_sesudah' => $stok->stok,
-                    'keterangan' => 'Penjualan menu TRX-' . str_pad($transaksi->id, 5, '0', STR_PAD_LEFT)
+                    'keterangan' => 'Penjualan Kasir (TRX #' . $transaksi->id . ')'
                 ]);
             }
 
             // ==========================================
-            // TAHAP 3: SAVE DETAIL TRANSAKSI & KOMPOSISI
+            // TAHAP 3: ALOKASI DISKON PROMO PER ITEM
             // ==========================================
             $today = \Carbon\Carbon::today();
 
@@ -211,7 +249,7 @@ class KasirController extends Controller
             // Simpan detail transaksi dengan alokasi diskon promo per line item
             foreach ($request->items as $item) {
                 $bId = $item['id'];
-                $barang = Barang::with('reseps')->findOrFail($bId);
+                $barang = Barang::with(['reseps', 'saus', 'freeItem'])->findOrFail($bId);
                 
                 $itemQty = (int) $item['jumlah'];
                 $basePrice = (float) $barang->harga;
@@ -254,14 +292,68 @@ class KasirController extends Controller
                     }
                 }
 
+                // Simpan record konsumsi saus
+                if ($barang->is_mix) {
+                    if ($barang->total_gramasi_saus > 0 && !empty($item['sauces'])) {
+                        foreach ($item['sauces'] as $sausId => $grams) {
+                            if ($grams > 0) {
+                                DetailTransaksiKomposisi::create([
+                                    'detail_transaksi_id' => $detail->id,
+                                    'produk_produksi_id' => $sausId,
+                                    'jumlah' => $grams * $itemQty
+                                ]);
+                            }
+                        }
+                    }
+                } else {
+                    if ($barang->saus_id && $barang->gramasi_saus > 0) {
+                        DetailTransaksiKomposisi::create([
+                            'detail_transaksi_id' => $detail->id,
+                            'produk_produksi_id' => $barang->saus_id,
+                            'jumlah' => $barang->gramasi_saus * $itemQty
+                        ]);
+                    }
+                }
+
+                // Simpan record konsumsi free item
+                if ($barang->free_item_id && $barang->free_item_qty > 0) {
+                    DetailTransaksiKomposisi::create([
+                        'detail_transaksi_id' => $detail->id,
+                        'produk_produksi_id' => $barang->free_item_id,
+                        'jumlah' => $barang->free_item_qty * $itemQty
+                    ]);
+                }
+
                 $total += $itemSubtotal;
             }
 
             // ======================
-            // UPDATE TOTAL TRANSAKSI
+            // UPDATE TOTAL TRANSAKSI & PEMBAYARAN
             // ======================
+            $metode = strtolower($request->input('metode_pembayaran', 'tunai'));
+            if (!in_array($metode, ['tunai', 'qris'])) {
+                $metode = 'tunai';
+            }
+
+            $bayar = (float) $request->input('bayar', 0);
+            $kembali = 0;
+
+            if ($metode === 'tunai') {
+                if ($bayar < $total) {
+                    throw new \Exception('Nominal pembayaran tunai (Rp ' . number_format($bayar, 0, ',', '.') . ') kurang dari total belanja (Rp ' . number_format($total, 0, ',', '.') . ')');
+                }
+                $kembali = $bayar - $total;
+            } else {
+                // QRIS: nominal disamakan dengan total belanja
+                $bayar = $total;
+                $kembali = 0;
+            }
+
             $transaksi->update([
                 'total_harga' => $total,
+                'metode_pembayaran' => $metode,
+                'bayar' => $bayar,
+                'kembali' => $kembali,
             ]);
 
             DB::commit();
@@ -272,6 +364,10 @@ class KasirController extends Controller
                 'kode_transaksi' => 'TRX-' . str_pad($transaksi->id, 5, '0', STR_PAD_LEFT),
                 'kasir' => User::find($userId)->name ?? 'Kasir',
                 'cabang' => Cabang::find($cabangId)->nama ?? 'Cabang',
+                'total_harga' => $total,
+                'metode_pembayaran' => strtoupper($metode),
+                'bayar' => $bayar,
+                'kembali' => $kembali,
             ]);
         } catch (\Exception $e) {
             DB::rollback();

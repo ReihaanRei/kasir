@@ -132,7 +132,7 @@
     <div class="header">
         <div class="logo-title">
             <h1>Ini Jajans</h1>
-            <p>Homemade Dimsum & Made with Love ❤️</p>
+            <p>Homemade Dimsum & Made with Love</p>
         </div>
         <div class="meta-info">
             <p><strong>Laporan Rekapitulasi</strong></p>
@@ -145,29 +145,51 @@
     <!-- Ringkasan Statistik -->
     <table class="stats-table">
         <tr>
-            <td width="16%">
+            <td width="14%">
                 <div class="stats-label">Total Penjualan</div>
                 <div class="stats-value">Rp {{ number_format($totalPenjualan, 0, ',', '.') }}</div>
             </td>
-            <td width="16%">
+            <td width="14%">
                 <div class="stats-label">Total Diskon Promo</div>
                 <div class="stats-value" style="color: #059669;">Rp {{ number_format($totalPotonganDiskon ?? 0, 0, ',', '.') }}</div>
             </td>
-            <td width="16%">
+            <td width="14%">
                 <div class="stats-label">Jumlah Transaksi</div>
                 <div class="stats-value">{{ $totalTransaksi }}</div>
             </td>
-            <td width="16%">
+            <td width="14%">
                 <div class="stats-label">Rata-rata / TRX</div>
                 <div class="stats-value">Rp {{ number_format($rataTransaksi, 0, ',', '.') }}</div>
             </td>
-            <td width="16%">
+            <td width="14%">
                 <div class="stats-label">Total Item Terjual</div>
                 <div class="stats-value">{{ $totalItemTerjual }}</div>
             </td>
-            <td width="20%">
+            <td width="15%">
                 <div class="stats-label">Produk Terlaris</div>
-                <div class="stats-value" style="font-size: 9px;">{{ $namaProdukTerlaris }}</div>
+                <div class="stats-value" style="font-size: 8px;">{{ $namaProdukTerlaris }}</div>
+            </td>
+            <td width="15%">
+                <div class="stats-label">Bahan Terbanyak</div>
+                <div class="stats-value" style="font-size: 8px; color: #DC2626;">{{ $bahanTerkonsumsiTerbanyak ?? '-' }}</div>
+            </td>
+        </tr>
+    </table>
+
+    <!-- Ringkasan Metode Pembayaran -->
+    <table class="stats-table" style="margin-top: -10px;">
+        <tr>
+            <td width="33%">
+                <div class="stats-label">Pendapatan Tunai</div>
+                <div class="stats-value" style="color: #047857;">Rp {{ number_format($totalTunaiPenjualan ?? 0, 0, ',', '.') }} <span style="font-size: 8px; color: #4b5563;">({{ $totalTunaiTransaksi ?? 0 }} TRX)</span></div>
+            </td>
+            <td width="33%">
+                <div class="stats-label">Pendapatan QRIS</div>
+                <div class="stats-value" style="color: #1d4ed8;">Rp {{ number_format($totalQrisPenjualan ?? 0, 0, ',', '.') }} <span style="font-size: 8px; color: #4b5563;">({{ $totalQrisTransaksi ?? 0 }} TRX)</span></div>
+            </td>
+            <td width="34%">
+                <div class="stats-label">Total Pendapatan Keseluruhan</div>
+                <div class="stats-value" style="color: #b91c1c;">Rp {{ number_format($totalPenjualan, 0, ',', '.') }} <span style="font-size: 8px; color: #4b5563;">({{ $totalTransaksi }} TRX)</span></div>
             </td>
         </tr>
     </table>
@@ -178,12 +200,13 @@
         <thead>
             <tr>
                 <th width="10%">ID TRX</th>
-                <th width="15%">Waktu</th>
+                <th width="14%">Waktu</th>
                 <th width="10%">Kasir</th>
                 <th width="12%">Cabang</th>
-                <th width="28%">Item & Diskon Promo</th>
-                <th width="12%" class="text-right">Subtotal</th>
-                <th width="13%" class="text-right">Total Akhir</th>
+                <th width="10%">Metode</th>
+                <th width="24%">Item & Diskon Promo</th>
+                <th width="10%" class="text-right">Subtotal</th>
+                <th width="10%" class="text-right">Total Akhir</th>
             </tr>
         </thead>
         <tbody>
@@ -193,8 +216,15 @@
                     <td>{{ $t['tanggal'] }}</td>
                     <td>{{ $t['kasir'] }}</td>
                     <td>{{ $t['cabang'] }}</td>
+                    <td>
+                        @if(($t['metode_pembayaran'] ?? 'TUNAI') === 'QRIS')
+                            <span style="color: #1d4ed8; font-weight: bold;">QRIS</span>
+                        @else
+                            <span style="color: #047857; font-weight: bold;">TUNAI</span>
+                        @endif
+                    </td>
                     <td style="font-size: 9px; color: #475569;">{{ $t['items'] }}</td>
-                    <td class="text-right" style="font-size: 10px; color: #64748B;">
+                    <td class="text-right" style="font-size: 9px; color: #64748B;">
                         @if(($t['total_diskon'] ?? 0) > 0)
                             <span style="text-decoration: line-through;">Rp {{ number_format($t['total_kotor'], 0, ',', '.') }}</span><br>
                             <span style="color: #059669; font-size: 8px;">-Rp {{ number_format($t['total_diskon'], 0, ',', '.') }}</span>
@@ -206,7 +236,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" class="text-center" style="color: #94A3B8; padding: 15px;">Belum ada data penjualan pada periode ini.</td>
+                    <td colspan="8" class="text-center" style="color: #94A3B8; padding: 15px;">Belum ada data penjualan pada periode ini.</td>
                 </tr>
             @endforelse
         </tbody>

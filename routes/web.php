@@ -5,6 +5,9 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\KasirController;
 
+use App\Http\Controllers\OwnerController;
+use App\Http\Controllers\AdminCabangController;
+
 // Route::get('/', function () {
 //     return view('welcome');
 // });
@@ -59,6 +62,34 @@ Route::post('/adminKelolaPromo/toggle-status/{id}', [AdminController::class, 'to
 
 Route::get('/admin/laporan/export', [AdminController::class, 'exportCsv']);
 Route::get('/admin/laporan/export-pdf', [AdminController::class, 'exportPdf']);
+
+// PERMINTAAN RESTOK (ADMIN UTAMA)
+Route::get('/admin/permintaan-restok', [AdminController::class, 'permintaanRestok']);
+Route::get('/admin/permintaan-restok/json/{id}', [AdminController::class, 'detailRequestStokJson']);
+Route::post('/admin/permintaan-restok/update-items/{id}', [AdminController::class, 'updateRequestStokItems']);
+Route::post('/admin/permintaan-restok/konfirmasi/{id}', [AdminController::class, 'konfirmasiRequestStok']);
+Route::post('/admin/permintaan-restok/kirim/{id}', [AdminController::class, 'kirimRequestStok']);
+Route::post('/admin/permintaan-restok/batalkan/{id}', [AdminController::class, 'batalkanRequestStok']);
+
+// ================== ADMIN CABANG ==================
+Route::get('/admin-cabang', function () {
+    return redirect('/admin-cabang/stok');
+});
+Route::get('/admin-cabang/stok', [AdminCabangController::class, 'stok']);
+Route::get('/admin-cabang/request-stok', [AdminCabangController::class, 'requestStok']);
+Route::post('/admin-cabang/request-stok/store', [AdminCabangController::class, 'storeRequestStok']);
+Route::post('/admin-cabang/request-stok/konfirmasi-diterima/{id}', [AdminCabangController::class, 'konfirmasiDiterima']);
+Route::get('/admin-cabang/laporan', [AdminCabangController::class, 'laporan']);
+Route::get('/admin-cabang/laporan/export', [AdminCabangController::class, 'exportCsv']);
+Route::get('/admin-cabang/laporan/export-pdf', [AdminCabangController::class, 'exportPdf']);
+
+// ================== OWNER ==================
+Route::get('/owner', function () {
+    return redirect('/owner/laporan');
+});
+Route::get('/owner/laporan', [OwnerController::class, 'laporan']);
+Route::get('/owner/laporan/export', [OwnerController::class, 'exportCsv']);
+Route::get('/owner/laporan/export-pdf', [OwnerController::class, 'exportPdf']);
 
 // ================== KASIR ==================
 Route::get('/kasir/transaksi', [KasirController::class, 'transaksi']);

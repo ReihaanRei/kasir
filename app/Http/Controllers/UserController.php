@@ -45,6 +45,10 @@ class UserController extends Controller
 
             if ($user->role === 'admin') {
                 return redirect('/admin')->with('success', $message);
+            } elseif ($user->role === 'owner') {
+                return redirect('/owner/laporan')->with('success', $message);
+            } elseif ($user->role === 'admin_cabang') {
+                return redirect('/admin-cabang/stok')->with('success', $message);
             } else {
                 return redirect('/kasir/transaksi')->with('success', $message);
             }

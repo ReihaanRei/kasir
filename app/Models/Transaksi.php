@@ -10,7 +10,10 @@ class Transaksi extends Model
         'tanggal_transaksi',
         'id_kasir',
         'id_cabang',
-        'total_harga'
+        'total_harga',
+        'metode_pembayaran',
+        'bayar',
+        'kembali'
     ];
 
     // ======================

@@ -30,6 +30,16 @@ class User extends Authenticatable
         return $this->role === 'kasir';
     }
 
+    public function isOwner()
+    {
+        return $this->role === 'owner';
+    }
+
+    public function isAdminCabang()
+    {
+        return $this->role === 'admin_cabang';
+    }
+
     public function cabang()
     {
         return $this->belongsTo(Cabang::class);

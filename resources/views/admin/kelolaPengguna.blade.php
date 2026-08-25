@@ -16,50 +16,68 @@
     </div>
 
     <!-- Statistik singkat -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-        <div class="glass-card p-4 flex items-center gap-3">
+    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3 mb-6">
+        <div class="glass-card p-3 flex items-center gap-3">
             <div class="w-10 h-10 rounded-full bg-[#E63946]/10 flex items-center justify-center shrink-0">
-                <i class="fas fa-users text-xl text-[#E63946]"></i>
+                <i class="fas fa-users text-lg text-[#E63946]"></i>
             </div>
             <div>
-                <p class="text-gray-500 text-xs font-medium">Total Pegawai</p>
-                <p class="text-xl font-bold text-gray-800">{{ $totalUsers }}</p>
+                <p class="text-gray-500 text-xs font-medium">Total User</p>
+                <p class="text-lg font-bold text-gray-800">{{ $totalUsers }}</p>
             </div>
         </div>
-        <div class="glass-card p-4 flex items-center gap-3">
+        <div class="glass-card p-3 flex items-center gap-3">
             <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
-                <i class="fas fa-user-tie text-xl text-blue-600"></i>
+                <i class="fas fa-user-tie text-lg text-blue-600"></i>
             </div>
             <div>
                 <p class="text-gray-500 text-xs font-medium">Admin</p>
-                <p class="text-xl font-bold text-gray-800">{{ $totalAdmin }}</p>
+                <p class="text-lg font-bold text-gray-800">{{ $totalAdmin }}</p>
             </div>
         </div>
-        <div class="glass-card p-4 flex items-center gap-3">
+        <div class="glass-card p-3 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
+                <i class="fas fa-user-cog text-lg text-indigo-600"></i>
+            </div>
+            <div>
+                <p class="text-gray-500 text-xs font-medium">Admin Cabang</p>
+                <p class="text-lg font-bold text-gray-800">{{ $totalAdminCabang ?? 0 }}</p>
+            </div>
+        </div>
+        <div class="glass-card p-3 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
+                <i class="fas fa-user-shield text-lg text-amber-600"></i>
+            </div>
+            <div>
+                <p class="text-gray-500 text-xs font-medium">Owner</p>
+                <p class="text-lg font-bold text-gray-800">{{ $totalOwner ?? 0 }}</p>
+            </div>
+        </div>
+        <div class="glass-card p-3 flex items-center gap-3">
             <div class="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center shrink-0">
-                <i class="fas fa-user text-xl text-purple-600"></i>
+                <i class="fas fa-user text-lg text-purple-600"></i>
             </div>
             <div>
                 <p class="text-gray-500 text-xs font-medium">Kasir</p>
-                <p class="text-xl font-bold text-gray-800">{{ $totalKasir }}</p>
+                <p class="text-lg font-bold text-gray-800">{{ $totalKasir }}</p>
             </div>
         </div>
-        <div class="glass-card p-4 flex items-center gap-3">
+        <div class="glass-card p-3 flex items-center gap-3">
             <div class="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
-                <i class="fas fa-user-check text-xl text-emerald-600"></i>
+                <i class="fas fa-user-check text-lg text-emerald-600"></i>
             </div>
             <div>
-                <p class="text-gray-500 text-xs font-medium">Pegawai Aktif</p>
-                <p class="text-xl font-bold text-emerald-600">{{ $totalAktif }}</p>
+                <p class="text-gray-500 text-xs font-medium">Aktif</p>
+                <p class="text-lg font-bold text-emerald-600">{{ $totalAktif }}</p>
             </div>
         </div>
-        <div class="glass-card p-4 flex items-center gap-3">
+        <div class="glass-card p-3 flex items-center gap-3">
             <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
-                <i class="fas fa-user-slash text-xl text-red-600"></i>
+                <i class="fas fa-user-slash text-lg text-red-600"></i>
             </div>
             <div>
-                <p class="text-gray-500 text-xs font-medium">Nonaktif (Resign)</p>
-                <p class="text-xl font-bold text-red-600">{{ $totalNonaktif }}</p>
+                <p class="text-gray-500 text-xs font-medium">Nonaktif</p>
+                <p class="text-lg font-bold text-red-600">{{ $totalNonaktif }}</p>
             </div>
         </div>
     </div>
@@ -87,8 +105,10 @@
                 <select name="role"
                     class="border border-gray-300 rounded-full px-4 py-2.5 bg-white/80 text-sm focus:border-[#E63946] focus:ring-1 focus:ring-[#E63946] outline-none">
                     <option value="all">Semua Role</option>
-                    <option value="admin" {{ request('role') == 'admin' ? 'selected' : '' }}>Admin</option>
+                    <option value="admin" {{ request('role') == 'admin' ? 'selected' : '' }}>Admin Utama</option>
+                    <option value="admin_cabang" {{ request('role') == 'admin_cabang' ? 'selected' : '' }}>Admin Cabang</option>
                     <option value="kasir" {{ request('role') == 'kasir' ? 'selected' : '' }}>Kasir</option>
+                    <option value="owner" {{ request('role') == 'owner' ? 'selected' : '' }}>Owner</option>
                 </select>
 
                 <select name="cabang"
@@ -158,9 +178,9 @@
                             <td class="py-3 px-4">
                                 <span
                                     class="px-2.5 py-1 rounded-full text-xs font-semibold 
-                                    {{ $user->role == 'admin' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700' }}">
-                                    <i class="fas {{ $user->role == 'admin' ? 'fa-user-tie' : 'fa-user' }} mr-1"></i>
-                                    {{ ucfirst($user->role) }}
+                                    {{ $user->role == 'admin' ? 'bg-blue-100 text-blue-700' : ($user->role == 'owner' ? 'bg-amber-100 text-amber-800' : ($user->role == 'admin_cabang' ? 'bg-indigo-100 text-indigo-700' : 'bg-purple-100 text-purple-700')) }}">
+                                    <i class="fas {{ $user->role == 'admin' ? 'fa-user-tie' : ($user->role == 'owner' ? 'fa-user-shield' : ($user->role == 'admin_cabang' ? 'fa-user-cog' : 'fa-user')) }} mr-1"></i>
+                                    {{ $user->role == 'admin_cabang' ? 'Admin Cabang' : ucfirst($user->role) }}
                                 </span>
                             </td>
                             <td class="py-3 px-4">
@@ -286,7 +306,9 @@
                         <select name="role" id="role"
                             class="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition text-sm">
                             <option value="kasir">👤 Kasir</option>
-                            <option value="admin">👑 Admin</option>
+                            <option value="admin_cabang">🏬 Admin Cabang</option>
+                            <option value="admin">👑 Admin Utama</option>
+                            <option value="owner">🛡️ Owner</option>
                         </select>
                     </div>
 

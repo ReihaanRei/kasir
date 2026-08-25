@@ -154,6 +154,12 @@
                                          data-kategori_id="{{ $barang->kategori_id ?? 'null' }}"
                                          data-is_mix="{{ $barang->is_mix ? 1 : 0 }}"
                                          data-total_pcs="{{ $barang->total_pcs }}"
+                                         data-saus_id="{{ $barang->saus_id }}"
+                                         data-gramasi_saus="{{ $barang->gramasi_saus }}"
+                                         data-total_gramasi_saus="{{ $barang->total_gramasi_saus }}"
+                                         data-allowed_saus_ids="{{ json_encode($barang->allowed_saus_ids ?? []) }}"
+                                         data-free_item_id="{{ $barang->free_item_id }}"
+                                         data-free_item_qty="{{ $barang->free_item_qty }}"
                                          data-reseps="{{ json_encode($barang->reseps) }}"
                                          data-gambar="{{ $barang->gambar ? asset('storage/' . $barang->gambar) : '' }}">
                                          <i class="fas fa-edit text-sm"></i>
@@ -278,6 +284,76 @@
                             @endforelse
                         </div>
                     </div>
+
+                    <!-- Pengaturan Saus -->
+                    <div id="sauceSection" class="border border-gray-200 rounded-xl p-3 bg-gray-50/50 space-y-3">
+                        <label class="block text-gray-700 font-semibold mb-1">
+                            <i class="fas fa-wine-bottle mr-2 text-[#E63946]"></i> Pengaturan Saus
+                        </label>
+
+                        <!-- Container Saus Standar -->
+                        <div id="sauceSectionStandar" class="space-y-2">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Pilih Saus (Menu Standar)</label>
+                                <select name="saus_id" id="sausId" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:border-[#E63946] focus:ring-2 focus:ring-[#E63946]/20 outline-none transition bg-white">
+                                    <option value="">-- Tanpa Saus --</option>
+                                    @foreach($produkProduksis as $prod)
+                                        @if(str_contains(strtolower($prod->nama), 'saus') || str_contains(strtolower($prod->nama), 'mayo') || ($prod->kategori->nama ?? '') === 'Add On')
+                                            <option value="{{ $prod->id }}">{{ $prod->nama }}</option>
+                                        @endif
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Gramasi Saus per Porsi (gram)</label>
+                                <input type="number" name="gramasi_saus" id="gramasiSaus" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:border-[#E63946] outline-none transition" value="0" min="0" step="any" placeholder="0">
+                            </div>
+                        </div>
+
+                        <!-- Container Saus Mix -->
+                        <div id="sauceSectionMix" class="hidden space-y-2">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Total Gramasi Saus per Porsi (gram)</label>
+                                <input type="number" name="total_gramasi_saus" id="totalGramasiSaus" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:border-[#E63946] outline-none transition" value="0" min="0" step="any" placeholder="0">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Saus Yang Diizinkan Dihitung (Mix)</label>
+                                <div class="space-y-1.5 bg-white p-2.5 rounded-xl border border-gray-100 max-h-36 overflow-y-auto">
+                                    @foreach($produkProduksis as $prod)
+                                        @if(str_contains(strtolower($prod->nama), 'saus') || str_contains(strtolower($prod->nama), 'mayo') || ($prod->kategori->nama ?? '') === 'Add On')
+                                            <label class="flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer select-none">
+                                                <input type="checkbox" name="allowed_saus_ids[]" value="{{ $prod->id }}" class="allowed-saus-checkbox rounded border-gray-300 text-[#E63946] focus:ring-[#E63946]" data-saus-id="{{ $prod->id }}">
+                                                <span>{{ $prod->nama }}</span>
+                                            </label>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pengaturan Free Item -->
+                    <div id="freeItemSection" class="border border-gray-200 rounded-xl p-3 bg-gray-50/50 space-y-2">
+                        <label class="block text-gray-700 font-semibold mb-1">
+                            <i class="fas fa-gift mr-2 text-[#E63946]"></i> Pengaturan Free Item
+                        </label>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Barang Gratis</label>
+                                <select name="free_item_id" id="freeItemId" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:border-[#E63946] outline-none transition bg-white">
+                                    <option value="">-- Tanpa Free Item --</option>
+                                    @foreach($produkProduksis as $prod)
+                                        <option value="{{ $prod->id }}">{{ $prod->nama }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Jumlah Free Item (pcs/porsi)</label>
+                                <input type="number" name="free_item_qty" id="freeItemQty" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:border-[#E63946] outline-none transition" value="0" min="0" placeholder="0">
+                            </div>
+                        </div>
+                    </div>
+
                     <div>
                         <label class="block text-gray-700 font-semibold mb-2"><i class="fas fa-image mr-2 text-[#E63946]"></i> Gambar Produk</label>
                         <div class="relative">
@@ -402,6 +478,8 @@
             
             const btnStandar = document.getElementById('btnTypeStandar');
             const btnMix = document.getElementById('btnTypeMix');
+            const sauceSectionStandar = document.getElementById('sauceSectionStandar');
+            const sauceSectionMix = document.getElementById('sauceSectionMix');
             
             if (isMix) {
                 if (btnMix) {
@@ -416,6 +494,8 @@
                     btnStandar.classList.add('border-gray-200');
                 }
                 if (totalPcsWrapper) totalPcsWrapper.classList.remove('hidden');
+                if (sauceSectionStandar) sauceSectionStandar.classList.add('hidden');
+                if (sauceSectionMix) sauceSectionMix.classList.remove('hidden');
             } else {
                 if (btnStandar) {
                     btnStandar.classList.add('border-[#E63946]', 'bg-red-50/10');
@@ -429,6 +509,8 @@
                     btnMix.classList.add('border-gray-200');
                 }
                 if (totalPcsWrapper) totalPcsWrapper.classList.add('hidden');
+                if (sauceSectionStandar) sauceSectionStandar.classList.remove('hidden');
+                if (sauceSectionMix) sauceSectionMix.classList.add('hidden');
             }
 
             document.querySelectorAll('.resep-enabled-checkbox').forEach(cb => {
@@ -497,6 +579,23 @@
             document.querySelectorAll('.resep-qty-input').forEach(input => {
                 input.value = 0;
             });
+
+            // Reset Saus & Free Item
+            const sausIdEl = document.getElementById('sausId');
+            if (sausIdEl) sausIdEl.value = '';
+            const gramasiSausEl = document.getElementById('gramasiSaus');
+            if (gramasiSausEl) gramasiSausEl.value = 0;
+            const totalGramasiSausEl = document.getElementById('totalGramasiSaus');
+            if (totalGramasiSausEl) totalGramasiSausEl.value = 0;
+            document.querySelectorAll('.allowed-saus-checkbox').forEach(cb => cb.checked = false);
+
+            const freeItemIdEl = document.getElementById('freeItemId');
+            if (freeItemIdEl) {
+                const chiliOpt = Array.from(freeItemIdEl.options).find(o => o.text.toLowerCase().includes('chili oil'));
+                freeItemIdEl.value = chiliOpt ? chiliOpt.value : '';
+            }
+            const freeItemQtyEl = document.getElementById('freeItemQty');
+            if (freeItemQtyEl) freeItemQtyEl.value = 0;
             
             updateRecipeFormState();
 
@@ -512,7 +611,7 @@
             document.body.style.overflow = 'hidden';
         }
 
-        function openModalEdit(id, nama, harga, kategori_id, is_mix, total_pcs, reseps, gambarUrl) {
+        function openModalEdit(id, nama, harga, kategori_id, is_mix, total_pcs, reseps, gambarUrl, saus_id, gramasi_saus, total_gramasi_saus, allowed_saus_ids, free_item_id, free_item_qty) {
             modalTitle.innerText = 'Edit Barang';
             editIdInput.value = id;
             namaInput.value = nama;
@@ -533,6 +632,33 @@
                     if (input) input.value = r.jumlah || 0;
                 });
             }
+
+            // Populate Saus & Free Item
+            const sausIdEl = document.getElementById('sausId');
+            if (sausIdEl) sausIdEl.value = saus_id || '';
+            const gramasiSausEl = document.getElementById('gramasiSaus');
+            if (gramasiSausEl) gramasiSausEl.value = gramasi_saus || 0;
+            const totalGramasiSausEl = document.getElementById('totalGramasiSaus');
+            if (totalGramasiSausEl) totalGramasiSausEl.value = total_gramasi_saus || 0;
+
+            let allowedArray = [];
+            try {
+                if (typeof allowed_saus_ids === 'string') {
+                    allowedArray = JSON.parse(allowed_saus_ids);
+                } else if (Array.isArray(allowed_saus_ids)) {
+                    allowedArray = allowed_saus_ids;
+                }
+            } catch(e) {}
+            allowedArray = allowedArray.map(x => parseInt(x));
+
+            document.querySelectorAll('.allowed-saus-checkbox').forEach(cb => {
+                cb.checked = allowedArray.includes(parseInt(cb.value));
+            });
+
+            const freeItemIdEl = document.getElementById('freeItemId');
+            if (freeItemIdEl) freeItemIdEl.value = free_item_id || '';
+            const freeItemQtyEl = document.getElementById('freeItemQty');
+            if (freeItemQtyEl) freeItemQtyEl.value = free_item_qty || 0;
 
             updateRecipeFormState();
 
@@ -603,10 +729,16 @@
                 const kategori_id = btn.dataset.kategori_id;
                 const is_mix = parseInt(btn.dataset.is_mix);
                 const total_pcs = parseInt(btn.dataset.total_pcs);
+                const saus_id = btn.dataset.saus_id;
+                const gramasi_saus = parseFloat(btn.dataset.gramasi_saus || 0);
+                const total_gramasi_saus = parseFloat(btn.dataset.total_gramasi_saus || 0);
+                const allowed_saus_ids = btn.dataset.allowed_saus_ids;
+                const free_item_id = btn.dataset.free_item_id;
+                const free_item_qty = parseInt(btn.dataset.free_item_qty || 0);
                 const reseps = JSON.parse(btn.dataset.reseps || '[]');
                 const gambar = btn.dataset.gambar;
                 
-                openModalEdit(id, nama, harga, kategori_id, is_mix, total_pcs, reseps, gambar);
+                openModalEdit(id, nama, harga, kategori_id, is_mix, total_pcs, reseps, gambar, saus_id, gramasi_saus, total_gramasi_saus, allowed_saus_ids, free_item_id, free_item_qty);
             }
         });
 
