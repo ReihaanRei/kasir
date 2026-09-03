@@ -83,12 +83,22 @@
             <span>Bahan Baku</span>
         </a>
 
+        @php
+            $pendingRestokCount = \App\Models\RequestStok::where('status', 'menunggu')->count();
+        @endphp
         <a href="/admin/permintaan-restok"
-            class="group relative flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 touch-target
+            class="group relative flex items-center justify-between gap-3 px-4 py-3 rounded-xl transition-all duration-200 touch-target
             {{ request()->is('admin/permintaan-restok*') ? 'bg-[#E63946]/10 text-[#E63946] font-bold' : 'text-gray-700 hover:bg-gray-100' }}">
             <span class="absolute left-0 top-0 h-full w-1 rounded-r bg-[#E63946] {{ request()->is('admin/permintaan-restok*') ? '' : 'opacity-0 group-hover:opacity-50' }}"></span>
-            <i class="fas fa-truck-loading w-5 text-center transition group-hover:scale-110"></i>
-            <span>Permintaan Restok</span>
+            <div class="flex items-center gap-3 truncate">
+                <i class="fas fa-truck-loading w-5 text-center transition group-hover:scale-110"></i>
+                <span>Permintaan Restok</span>
+            </div>
+            @if ($pendingRestokCount > 0)
+                <span class="bg-[#E63946] text-white text-[11px] font-black px-2 py-0.5 rounded-full shadow-xs shrink-0 animate-pulse" title="{{ $pendingRestokCount }} Permintaan Restok Menunggu">
+                    {{ $pendingRestokCount }}
+                </span>
+            @endif
         </a>
 
         <a href="/adminKelolaPromo"

@@ -210,6 +210,31 @@ class AdminController extends Controller
         // 15. Cabang Aktif
         $cabangs = Cabang::withCount(['users', 'transaksis'])->get();
 
+        // 16. Penjualan Hari Ini & Metode Pembayaran
+        $todayQuery = Transaksi::whereDate('tanggal_transaksi', Carbon::today());
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $todayQuery->where('id_cabang', $selectedCabang);
+        }
+        $penjualanHariIni = $todayQuery->sum('total_harga');
+        $transaksiHariIni = $todayQuery->count();
+
+        $tunaiQuery = Transaksi::where('metode_pembayaran', 'tunai');
+        $qrisQuery = Transaksi::where('metode_pembayaran', 'qris');
+        if ($selectedCabang && $selectedCabang !== 'all') {
+            $tunaiQuery->where('id_cabang', $selectedCabang);
+            $qrisQuery->where('id_cabang', $selectedCabang);
+        }
+        $penjualanTunaiTotal = $tunaiQuery->sum('total_harga');
+        $penjualanQrisTotal = $qrisQuery->sum('total_harga');
+
+        // 17. Pending Request Stok
+        $pendingRestokCount = \App\Models\RequestStok::where('status', 'menunggu')->count();
+        $pendingRestokList = \App\Models\RequestStok::with(['user', 'cabang', 'details.produkProduksi'])
+            ->where('status', 'menunggu')
+            ->latest()
+            ->take(3)
+            ->get();
+
         return view('admin.dashboard', compact(
             'totalPenjualan',
             'persenPenjualan',
@@ -228,7 +253,13 @@ class AdminController extends Controller
             'bestSellingMenu',
             'mostConsumedProduct',
             'produkStockLevels',
-            'cabangs'
+            'cabangs',
+            'penjualanHariIni',
+            'transaksiHariIni',
+            'penjualanTunaiTotal',
+            'penjualanQrisTotal',
+            'pendingRestokCount',
+            'pendingRestokList'
         ));
     }
 

@@ -13,7 +13,9 @@ return new class extends Migration
     public function up(): void
     {
         // 1. Update ENUM role in users table to include 'admin_cabang'
-        DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('admin', 'kasir', 'owner', 'admin_cabang') NOT NULL DEFAULT 'kasir'");
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('admin', 'kasir', 'owner', 'admin_cabang') NOT NULL DEFAULT 'kasir'");
+        }
 
         // 2. Create request_stoks table
         Schema::create('request_stoks', function (Blueprint $table) {
