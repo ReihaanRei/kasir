@@ -494,11 +494,6 @@
             }
         }
 
-        .sticky {
-            position: sticky;
-            background: inherit;
-        }
-
         /* ========== ANIMASI LOADING UNIK ========== */
 
         .loading-spinner {

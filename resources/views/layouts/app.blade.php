@@ -71,11 +71,11 @@
         }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#FFF9EF] via-[#FFF3E0] to-[#FFE6C9] min-h-screen text-gray-800">
-    <div class="flex flex-col lg:flex-row min-h-screen relative overflow-x-hidden">
+<body class="bg-gradient-to-br from-[#FFF9EF] via-[#FFF3E0] to-[#FFE6C9] min-h-screen text-gray-800" style="overflow-x: clip;">
+    <div class="flex flex-col lg:flex-row min-h-screen relative">
         <x-sidebar />
 
-        <main class="flex-1 p-3 sm:p-5 md:p-6 lg:p-8 w-full max-w-full overflow-x-hidden">
+        <main class="flex-1 min-w-0 p-3 sm:p-5 md:p-6 lg:p-8 w-full max-w-full overflow-x-hidden">
             @yield('content')
         </main>
     </div>

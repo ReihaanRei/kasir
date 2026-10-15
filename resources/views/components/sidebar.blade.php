@@ -41,7 +41,7 @@
 
 <!-- MOBILE OFF-CANVAS DRAWER -->
 <aside id="mobileSidebarDrawer"
-    class="fixed top-0 left-0 bottom-0 w-72 max-w-[85vw] bg-white backdrop-blur-xl z-50 shadow-2xl transition-transform duration-300 -translate-x-full lg:hidden flex flex-col justify-between p-5 overflow-y-auto sidebar-scroll">
+    class="fixed top-0 left-0 bottom-0 w-72 max-w-[85vw] bg-white backdrop-blur-xl z-50 shadow-2xl transition-transform duration-300 -translate-x-full lg:hidden flex flex-col justify-between p-5 overflow-y-auto sidebar-scroll" style="background-color: #ffffff !important;">
     <div>
         <div class="flex items-center justify-between mb-5 pb-4 border-b border-gray-100">
             <div class="flex items-center gap-3">
@@ -86,7 +86,7 @@
 </aside>
 
 <!-- DESKTOP & TABLET LANDSCAPE PERMANENT SIDEBAR -->
-<aside class="hidden lg:flex lg:w-64 xl:w-72 lg:shrink-0 bg-white/80 backdrop-blur-md border-r border-white/50 p-5 min-h-screen sidebar-scroll flex-col justify-between sticky top-0 h-screen">
+<aside class="hidden lg:flex lg:w-64 xl:w-72 lg:shrink-0 bg-white border-r border-gray-200/80 p-5 sidebar-scroll flex-col justify-between sticky top-0 h-screen z-30 shadow-xs overflow-y-auto" style="background-color: #ffffff !important;">
     <div>
         <!-- HEADER -->
         <div class="flex items-center gap-3 mb-5 pb-4 border-b border-gray-200">
